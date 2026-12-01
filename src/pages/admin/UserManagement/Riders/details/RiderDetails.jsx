@@ -1,6 +1,6 @@
 import { requireAdminEdit } from "../../../../../auth/useAdminAbility";
 import React, { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import RiderProfileCard from "./RiderProfileCard";
@@ -41,7 +41,6 @@ const ACTION_DIALOGS = {
 
 const RiderDetails = () => {
   const { riderId } = useParams();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = getRiderDetailTabById(searchParams.get(RIDER_DETAIL_TAB_QUERY_PARAM));
@@ -53,8 +52,7 @@ const RiderDetails = () => {
   const statusMutation = useMutation({
     mutationFn: ({ actionId, rider }) => {
       requireAdminEdit("riders");
-      const statusMap = { approve: "active", suspend: "suspended", reactivate: "active" };
-      return updateRiderStatus({ riderId: rider.id, status: statusMap[actionId] });
+      return updateRiderStatus({ riderId: rider.id, actionId });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "riders"] });

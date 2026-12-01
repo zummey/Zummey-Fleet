@@ -26,6 +26,8 @@ export const RIDER_FILTER_GROUPS = [
       { value: "online", label: "Online" },
       { value: "offline", label: "Offline" },
       { value: "pending", label: "Pending" },
+      { value: "approved", label: "Approved" },
+      { value: "rejected", label: "Rejected" },
       { value: "suspended", label: "Suspended" },
     ],
   },

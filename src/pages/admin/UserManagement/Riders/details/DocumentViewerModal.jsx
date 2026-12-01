@@ -56,12 +56,16 @@ const DocumentViewerModal = ({ document: doc, allDocuments = [], onClose }) => {
             </button>
           )}
 
-          {current.mimeType?.startsWith("image") ? (
+          {current.url && current.isImage ? (
             <img
               src={current.url}
               alt={current.title}
               className="max-h-72 w-full rounded-lg object-contain"
             />
+          ) : current.url ? (
+            <a href={current.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">
+              Open document
+            </a>
           ) : (
             <div className="flex h-48 w-full items-center justify-center rounded-lg border border-gray-200 bg-white">
               <p className="text-sm text-gray-400">Preview not available</p>

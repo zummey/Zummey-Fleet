@@ -314,7 +314,7 @@ const AdminRiders = ({ onAction }) => {
 
                           {/* Deliveries Completed */}
                           <td className="py-4 pr-4 tabular-nums font-medium">
-                            {rider.deliveriesCompleted ?? 0}
+                            {rider.deliveriesCompleted ?? "—"}
                           </td>
 
                           {/* Date Joined */}

@@ -14,6 +14,7 @@ const RejectRiderModal = ({
   onClose,
   onSubmit,
   isSubmitting = false,
+  error,
 }) => {
   const [selectedReasons, setSelectedReasons] = useState(["unclear_docs"]);
   const [note, setNote] = useState("");
@@ -114,6 +115,11 @@ const RejectRiderModal = ({
             />
           </div>
 
+        {error && (
+          <p role="alert" className="px-5 py-2 text-sm text-red-700">
+            {error.response?.data?.responseMessage || error.message}
+          </p>
+        )}
           <div className="mt-6 flex items-center justify-end gap-3 pt-2">
             <button
               type="button"

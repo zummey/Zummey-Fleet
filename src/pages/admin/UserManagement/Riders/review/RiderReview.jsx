@@ -18,33 +18,6 @@ import RejectRiderModal from "./RejectRiderModal";
 import ApproveRiderModal from "./ApproveRiderModal";
 import CarImg from "../../../../../assets/car-01.png";
 
-const DEFAULT_DOCUMENTS = [
-  {
-    id: "drivers_license",
-    title: "Drivers License",
-    category: "license",
-    uploadedAt: "Uploaded Oct 8 , 2026",
-  },
-  {
-    id: "passport_photo",
-    title: "Passport Photograph",
-    category: "identity",
-    uploadedAt: "Uploaded Oct 8 , 2026",
-  },
-  {
-    id: "government_id",
-    title: "Government ID(NIN)",
-    category: "identity",
-    uploadedAt: "Uploaded Oct 8 , 2026",
-  },
-  {
-    id: "vehicle_reg",
-    title: "Vehicle Registration",
-    category: "license",
-    uploadedAt: "Uploaded Oct 8 , 2026",
-  },
-];
-
 const RiderReview = () => {
   const { riderId } = useParams();
   const navigate = useNavigate();
@@ -87,7 +60,7 @@ const RiderReview = () => {
     setBgChecks((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const documents = rider?.documents || DEFAULT_DOCUMENTS;
+  const documents = rider?.documents ?? [];
 
   // Counts for Verification Status panel
   const identityDocs = documents.filter((d) => d.category === "identity");
@@ -110,7 +83,7 @@ const RiderReview = () => {
           setActionFeedback({
             type: "success",
             title: "Rider Approved",
-            message: `${rider?.name || "Rider"} has been approved and activated.`,
+            message: `${rider?.name || "Rider"} has been approved.`,
           });
         },
       }
@@ -148,13 +121,6 @@ const RiderReview = () => {
       }
     );
   };
-
-  const initials = rider
-    ? (
-        (rider.firstName?.[0] || rider.first_name?.[0] || rider.name?.split(" ")[0]?.[0] || "") +
-        (rider.lastName?.[0] || rider.last_name?.[0] || rider.name?.split(" ")[1]?.[0] || "")
-      ).toUpperCase()
-    : "R";
 
   return (
     <div className="mb-6 space-y-6 font-poppins">
@@ -336,6 +302,12 @@ const RiderReview = () => {
                     Verification Status
                   </h4>
 
+                  <p className="mb-3 text-xs text-gray-500">
+                    Application status: {rider?.approvalStatus}
+                  </p>
+                  {rider?.verification?.rejection_reason && (
+                    <p className="mb-3 text-xs text-red-700">{rider.verification.rejection_reason}</p>
+                  )}
                   <div className="space-y-3.5">
                     {/* Identity and Passport */}
                     <div className="flex items-center gap-3">
@@ -476,18 +448,22 @@ const RiderReview = () => {
                 </div>
 
                 <div className="mt-4 flex min-h-[300px] items-center justify-center rounded-xl bg-gray-50 p-4 border border-gray-200">
-                  {previewDoc.url ? (
+                  {previewDoc.url && previewDoc.isImage ? (
                     <img
                       src={previewDoc.url}
                       alt={previewDoc.title}
                       className="max-h-[400px] max-w-full rounded-lg object-contain"
                     />
+                  ) : previewDoc.url ? (
+                    <a href={previewDoc.url} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">
+                      Open document
+                    </a>
                   ) : (
                     <div className="text-center text-gray-400">
                       <FileText size={40} className="mx-auto mb-2 text-gray-300" />
                       <p className="text-sm font-medium">Document Preview</p>
                       <p className="text-xs text-gray-400">
-                        {previewDoc.title} is on file.
+                        No file is available for this document.
                       </p>
                     </div>
                   )}
@@ -510,25 +486,28 @@ const RiderReview = () => {
           <RequestMoreInfoModal
             riderName={rider?.name}
             isOpen={isRequestInfoOpen}
-            onClose={() => setIsRequestInfoOpen(false)}
+            onClose={() => { submitReview.reset(); setIsRequestInfoOpen(false); }}
             onSubmit={handleRequestMoreInfo}
             isSubmitting={submitReview.isPending}
+            error={submitReview.error}
           />
 
           <RejectRiderModal
             riderName={rider?.name}
             isOpen={isRejectOpen}
-            onClose={() => setIsRejectOpen(false)}
+            onClose={() => { submitReview.reset(); setIsRejectOpen(false); }}
             onSubmit={handleReject}
             isSubmitting={submitReview.isPending}
+            error={submitReview.error}
           />
 
           <ApproveRiderModal
             riderName={rider?.name}
             isOpen={isApproveOpen}
-            onClose={() => setIsApproveOpen(false)}
+            onClose={() => { submitReview.reset(); setIsApproveOpen(false); }}
             onConfirm={handleApprove}
             isSubmitting={submitReview.isPending}
+            error={submitReview.error}
           />
         </>
       )}
