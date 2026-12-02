@@ -214,10 +214,23 @@ const exportAdminPages = async (loadPage, filters) => {
 };
 
 export const getCustomers = async ({ page = 1, pageSize = 10, search, status = "all", minOrders } = {}) => {
-  if (search || minOrders) throw new Error("Customer search and order-count filters are still awaiting backend support.");
+  if (minOrders) throw new Error("Customer order-count filters are still awaiting backend support.");
   const isActive = status === "all" ? undefined : status === "active";
-  const response = await listAdminCustomers({ page, pageSize, isActive });
-  return normalizeAdminPage(response, normalizeCustomer, pageSize);
+  const loadPage = async ({ page, pageSize }) =>
+    normalizeAdminPage(await listAdminCustomers({ page, pageSize, isActive }), normalizeCustomer, pageSize);
+
+  const term = search?.trim();
+  if (!term) return loadPage({ page, pageSize });
+
+  // The customer endpoint has no documented search parameter. Match before paginating.
+  const customers = await exportAdminPages(loadPage, { pageSize: 20 });
+  const matches = customers.filter((customer) =>
+    matchesSearch(customer, ["name", "id", "code", "phone", "email"], term)
+  );
+  return {
+    ...paginate(customers, matches, page, pageSize),
+    hasNextPage: page * pageSize < matches.length,
+  };
 };
 
 export const exportCustomers = (filters) => exportAdminPages(getCustomers, filters);

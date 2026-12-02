@@ -72,7 +72,7 @@ const RiderProfileCard = ({ rider, onAction }) => {
         </div>
 
         {/* Suspend + Reactivate buttons */}
-        {(canEdit && rider.status === 'active') && <div className="flex flex-wrap items-center gap-2">
+        {(canEdit) && <div className="flex flex-wrap items-center gap-2">
           {
             !isSuspended && (
               <button
