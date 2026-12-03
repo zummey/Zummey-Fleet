@@ -16,6 +16,7 @@ const RequestMoreInfoModal = ({
   onClose,
   onSubmit,
   isSubmitting = false,
+  error,
 }) => {
   const [selectedItems, setSelectedItems] = useState([]);
   const [message, setMessage] = useState("");
@@ -114,6 +115,11 @@ const RequestMoreInfoModal = ({
             />
           </div>
 
+        {error && (
+          <p role="alert" className="px-5 py-2 text-sm text-red-700">
+            {error.response?.data?.responseMessage || error.message}
+          </p>
+        )}
           <div className="mt-6 flex items-center justify-end gap-3 pt-2">
             <button
               type="button"

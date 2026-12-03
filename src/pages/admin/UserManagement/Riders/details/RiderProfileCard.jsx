@@ -2,6 +2,7 @@ import { useAdminAbility } from "../../../../../auth/useAdminAbility";
 import React, { useState } from "react";
 import { CheckCircle2, CircleX, RotateCcw } from "lucide-react";
 import { RIDER_STAT_FIELDS } from "./riderDetails.config";
+import StatusBadge from "../../../components/StatusBadge";
 
 const initials = (name = "") =>
   name
@@ -55,42 +56,50 @@ const RiderProfileCard = ({ rider, onAction }) => {
           </div>
 
           {/* Approve button */}
-          {canEdit && <button
+          {(canEdit && rider.status === 'pending') && <button
             id="rider-action-approve"
             type="button"
             onClick={() => onAction("approve", rider)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-              isApproved
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${isApproved
                 ? "bg-green-50 text-green-600 cursor-default"
                 : "bg-green-50 text-green-600 hover:bg-green-100"
-            }`}
+              }`}
           >
             <CheckCircle2 size={15} />
             Approve
           </button>}
+          <StatusBadge status={rider.status} />
         </div>
 
         {/* Suspend + Reactivate buttons */}
-        {canEdit && <div className="flex flex-wrap items-center gap-2">
-          <button
-            id="rider-action-suspend"
-            type="button"
-            onClick={() => onAction("suspend", rider)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-1.5 text-sm font-medium text-red-500 transition-colors hover:bg-red-100"
-          >
-            <CircleX size={15} />
-            Suspend
-          </button>
+        {(canEdit) && <div className="flex flex-wrap items-center gap-2">
+          {
+            !isSuspended && (
+              <button
+                id="rider-action-suspend"
+                type="button"
+                onClick={() => onAction("suspend", rider)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-1.5 text-sm font-medium text-red-500 transition-colors hover:bg-red-100"
+              >
+                <CircleX size={15} />
+                Suspend
+              </button>
+            )
+          }
 
-          <button
-            id="rider-action-reactivate"
-            type="button"
-            onClick={() => onAction("reactivate", rider)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-1.5 text-sm font-medium text-blue-500 transition-colors hover:bg-blue-100"
-          >
-            <RotateCcw size={15} />
-            Reactivate
-          </button>
+          {
+            isSuspended && (
+              <button
+                id="rider-action-reactivate"
+                type="button"
+                onClick={() => onAction("reactivate", rider)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-4 py-1.5 text-sm font-medium text-blue-500 transition-colors hover:bg-blue-100"
+              >
+                <RotateCcw size={15} />
+                Reactivate
+              </button>
+            )
+          }
         </div>}
       </div>
 

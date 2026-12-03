@@ -1,4 +1,16 @@
-// import api from "./axios";
+import {
+  approveAdminRider,
+  fetchAdminCustomer,
+  fetchAdminRider,
+  fetchAdminRiderVerificationStatus,
+  listAdminCustomers,
+  listAdminRiders,
+  reactivateAdminCustomer,
+  reactivateAdminRider,
+  rejectAdminRider,
+  suspendAdminCustomer,
+  suspendAdminRider,
+} from "./adminUsers.service";
 import CertificateImage from "../assets/certificate.png";
 
 // TODO: Replace with the real endpoint once the backend is ready, e.g.
@@ -168,118 +180,60 @@ export const getFleetPerformance = () =>
 
 // ---------------------------------------------------------------------------
 // User management: customers (admin)
-// TODO: Replace mocks with real endpoints once the backend is ready, e.g.
-//   getCustomers -> api.get("/admin/customers/", { params: { page, page_size, search, status, min_orders } })
-// ---------------------------------------------------------------------------
-
 const FIRST_NAMES = ["Uche", "Amina", "Tolu", "Chidi", "Efe", "Kemi", "Osas", "Ngozi", "Ibrahim", "Zainab"];
 const LAST_NAMES = ["Kalu", "Bello", "Adeyemi", "Okafor", "Omoregie", "Eze", "Igbinedion", "Usman"];
-const CUSTOMER_STATUSES = ["active", "active", "active", "inactive", "active", "suspended"];
-
-const MOCK_CUSTOMERS = Array.from({ length: 57 }, (_, i) => {
-  const first = FIRST_NAMES[i % FIRST_NAMES.length];
-  const last = LAST_NAMES[(i * 3) % LAST_NAMES.length];
-  const joined = new Date(2026, 6, 6);
-  joined.setDate(joined.getDate() + i * 2);
-  return {
-    id: String(10102 + i),
-    code: `ZUM-${10102 + i}`,
-    name: `${first} ${last}`,
-    phone: `0704567${String(9109 + i).padStart(4, "0")}`,
-    email: `${first}.${last}${i}@gmail.com`.toLowerCase(),
-    status: CUSTOMER_STATUSES[i % CUSTOMER_STATUSES.length],
-    totalOrders: (i * 7) % 40,
-    dateJoined: joined.toISOString().slice(0, 10),
-  };
+const normalizeCustomer = (customer) => ({
+  id: String(customer.customer_id),
+  code: `ZUM-${customer.customer_id}`,
+  name: customer.full_name || "Unnamed customer",
+  phone: customer.phone_number,
+  email: customer.email,
+  status: customer.is_active ? "active" : "suspended",
+  dateJoined: customer.date_joined,
+  profilePictureUrl: customer.profile_picture_url,
+  addresses: customer.addresses ?? [],
 });
 
-const filterCustomers = ({ search = "", status = "all", minOrders = 0 }) => {
-  const term = search.trim().toLowerCase();
-  return MOCK_CUSTOMERS.filter(
-    (c) =>
-      (status === "all" || c.status === status) &&
-      c.totalOrders >= minOrders &&
-      (!term || [c.name, c.code, c.phone, c.email].some((v) => v.toLowerCase().includes(term)))
+const normalizeAdminPage = ({ responseDetails }, normalize, pageSize) => ({
+  results: responseDetails.results.map(normalize),
+  count: responseDetails.count,
+  totalPages: Math.max(1, Math.ceil(responseDetails.count / pageSize)),
+  hasNextPage: Boolean(responseDetails.next),
+});
+
+const exportAdminPages = async (loadPage, filters) => {
+  const rows = [];
+  let page = 1;
+  let result;
+  do {
+    result = await loadPage({ ...filters, page });
+    rows.push(...result.results);
+    page += 1;
+  } while (result.hasNextPage);
+  return rows;
+};
+
+export const getCustomers = async ({ page = 1, pageSize = 10, search, status = "all", minOrders } = {}) => {
+  if (minOrders) throw new Error("Customer order-count filters are still awaiting backend support.");
+  const isActive = status === "all" ? undefined : status === "active";
+  const loadPage = async ({ page, pageSize }) =>
+    normalizeAdminPage(await listAdminCustomers({ page, pageSize, isActive }), normalizeCustomer, pageSize);
+
+  const term = search?.trim();
+  if (!term) return loadPage({ page, pageSize });
+
+  // The customer endpoint has no documented search parameter. Match before paginating.
+  const customers = await exportAdminPages(loadPage, { pageSize: 20 });
+  const matches = customers.filter((customer) =>
+    matchesSearch(customer, ["name", "id", "code", "phone", "email"], term)
   );
+  return {
+    ...paginate(customers, matches, page, pageSize),
+    hasNextPage: page * pageSize < matches.length,
+  };
 };
 
-export const getCustomers = ({ page = 1, pageSize = 10, search, status, minOrders } = {}) => {
-  const matches = filterCustomers({ search, status, minOrders });
-  const start = (page - 1) * pageSize;
-  return delay({
-    results: matches.slice(start, start + pageSize),
-    count: matches.length,
-    totalPages: Math.max(1, Math.ceil(matches.length / pageSize)),
-  });
-};
-
-// Every customer matching the given search/filters (none = all customers), for export
-export const exportCustomers = ({ search, status, minOrders } = {}) =>
-  delay(filterCustomers({ search, status, minOrders }), 400);
-
-// ---------------------------------------------------------------------------
-// Customer details (admin)
-// TODO: Replace mocks with real endpoints once the backend is ready, e.g.
-//   getCustomerDetails    -> api.get(`/admin/customers/${id}/`)
-//   getCustomerOrders     -> api.get(`/admin/customers/${id}/orders/`, { params: { page, page_size, search } })
-//   getCustomerComplaints -> api.get(`/admin/customers/${id}/complaints/`, { params: { search } })
-//   getCustomerPayments   -> api.get(`/admin/customers/${id}/payments/`, { params: { page, page_size, search } })
-//   updateCustomerStatus  -> api.patch(`/admin/customers/${id}/`, { status })
-//   deleteCustomer        -> api.delete(`/admin/customers/${id}/`)
-// List responses: { results, count (matching search), total (all for this customer), totalPages }
-// ---------------------------------------------------------------------------
-
-const findCustomer = (id) => MOCK_CUSTOMERS.find((c) => c.id === String(id));
-
-const PLACES = ["Ring Road", "New Benin", "Ugbowo", "Sapele Road", "Airport Road", "Uselu", "Ekenwan Road"];
-const ORDER_STATUSES = ["delivered", "delivered", "delivered", "in_transit", "cancelled", "delivered", "pending"];
-const PAYMENT_METHODS = ["Card", "Card", "Transfer", "Wallet"];
-const PAYMENT_STATUSES = ["successful", "successful", "refunded", "successful", "failed", "successful"];
-const COMPLAINT_TEMPLATES = [
-  ["Late Delivery", "Rider arrived 40 minutes after the estimated time.", "resolved"],
-  ["Damaged item", "Package arrived with a torn seal.", "open"],
-  ["Wrong address", "Rider went to the wrong drop-off point.", "in_review"],
-  ["Overcharged", "Charged twice for the same order.", "resolved"],
-];
-
-const daysAgo = (n, hour = 12) => {
-  const d = new Date(2026, 9, 9, hour);
-  d.setDate(d.getDate() - n);
-  return d.toISOString();
-};
-
-// Deterministic per-customer history so each customer always shows the same data
-const historyFor = (customer) => {
-  const seed = Number(customer.id);
-  const orders = Array.from({ length: Math.max(customer.totalOrders, 3) }, (_, i) => ({
-    id: `GHS${String(seed * 7 + i * 13).padStart(5, "0")}HG`,
-    pickup: PLACES[(seed + i) % PLACES.length],
-    destination: PLACES[(seed + i * 3 + 1) % PLACES.length],
-    amount: 2500 + ((seed + i * 37) % 12) * 250,
-    status: ORDER_STATUSES[(seed + i) % ORDER_STATUSES.length],
-    date: daysAgo(i * 3),
-  }));
-  const payments = orders.map((order, i) => ({
-    id: `PAY-${780120 + seed * 3 + i}`,
-    orderId: order.id,
-    method: PAYMENT_METHODS[(seed + i) % PAYMENT_METHODS.length],
-    amount: order.amount,
-    status: PAYMENT_STATUSES[(seed + i) % PAYMENT_STATUSES.length],
-    date: order.date,
-  }));
-  const complaints = Array.from({ length: 1 + (seed % 4) }, (_, i) => {
-    const [title, description, status] = COMPLAINT_TEMPLATES[(seed + i) % COMPLAINT_TEMPLATES.length];
-    return {
-      id: `CMP-${2200 + (seed % 100) + i * 5}`,
-      title,
-      description,
-      status,
-      orderId: orders[i]?.id,
-      date: daysAgo(6 + i * 17),
-    };
-  });
-  return { orders, payments, complaints };
-};
+export const exportCustomers = (filters) => exportAdminPages(getCustomers, filters);
 
 const matchesSearch = (row, keys, search = "") => {
   const term = search.trim().toLowerCase();
@@ -293,57 +247,24 @@ const paginate = (all, matches, page = 1, pageSize = 10) => ({
   totalPages: Math.max(1, Math.ceil(matches.length / pageSize)),
 });
 
-const withCustomer = (id, fn) => {
-  const customer = findCustomer(id);
-  return customer ? fn(customer) : Promise.reject(new Error("Customer not found"));
+export const getCustomerDetails = async (id) =>
+  normalizeCustomer((await fetchAdminCustomer(id)).responseDetails);
+
+const customerHistoryUnavailable = async () => {
+  throw new Error("Customer history is still awaiting backend support.");
 };
 
-export const getCustomerDetails = (id) =>
-  withCustomer(id, (customer) =>
-    delay({
-      ...customer,
-      address: PLACES[Number(customer.id) % PLACES.length],
-      lastOrderAt: historyFor(customer).orders[0]?.date ?? null,
-    })
-  );
-
-export const getCustomerOrders = (id, { page, pageSize, search } = {}) =>
-  withCustomer(id, (customer) => {
-    const { orders } = historyFor(customer);
-    const matches = orders.filter((o) => matchesSearch(o, ["id", "pickup", "destination", "status"], search));
-    return delay(paginate(orders, matches, page, pageSize));
-  });
-
-export const getCustomerPayments = (id, { page, pageSize, search } = {}) =>
-  withCustomer(id, (customer) => {
-    const { payments } = historyFor(customer);
-    const matches = payments.filter((p) => matchesSearch(p, ["id", "orderId", "method", "status"], search));
-    return delay(paginate(payments, matches, page, pageSize));
-  });
-
-// Complaints are few per customer, so they come back unpaginated
-export const getCustomerComplaints = (id, { search } = {}) =>
-  withCustomer(id, (customer) => {
-    const { complaints } = historyFor(customer);
-    const matches = complaints.filter((c) => matchesSearch(c, ["id", "title", "description", "status"], search));
-    return delay({ results: matches, count: matches.length, total: complaints.length, totalPages: 1 });
-  });
-
-// Full (unsearched) history for "All ..." exports. kind: "orders" | "complaints" | "payments"
-export const exportCustomerHistory = (id, kind) =>
-  withCustomer(id, (customer) => delay(historyFor(customer)[kind], 300));
+export const getCustomerOrders = customerHistoryUnavailable;
+export const getCustomerPayments = customerHistoryUnavailable;
+export const getCustomerComplaints = customerHistoryUnavailable;
+export const exportCustomerHistory = customerHistoryUnavailable;
 
 export const updateCustomerStatus = ({ customerId, status }) =>
-  withCustomer(customerId, (customer) => {
-    customer.status = status;
-    return delay({ id: customer.id, status }, 500);
-  });
+  status === "suspended" ? suspendAdminCustomer(customerId) : reactivateAdminCustomer(customerId);
 
-export const deleteCustomer = ({ customerId }) =>
-  withCustomer(customerId, (customer) => {
-    MOCK_CUSTOMERS.splice(MOCK_CUSTOMERS.indexOf(customer), 1);
-    return delay({ id: customer.id }, 500);
-  });
+export const deleteCustomer = async () => {
+  throw new Error("Customer deletion is still awaiting backend support.");
+};
 
 // ---------------------------------------------------------------------------
 // Finance & Reports (admin)
@@ -362,6 +283,14 @@ const PEOPLE = ["Uche Kalu", "Emeka Nwankwo", "Peter Ojo", "Aisha Bello", "Joy J
 const TRANSACTION_TYPES = ["order_payment", "order_payment", "withdrawal", "rider_payout", "order_payment", "fleet_settlement", "refund"];
 const TRANSACTION_STATUSES = ["completed", "completed", "completed", "processing", "completed", "failed", "completed"];
 const BANKS = ["Zenith Bank", "GTBank", "Access Bank", "First Bank", "UBA"];
+
+const PAYMENT_METHODS = ["Card", "Card", "Transfer", "Wallet"];
+
+const daysAgo = (n, hour = 12) => {
+  const date = new Date(2026, 9, 9, hour);
+  date.setDate(date.getDate() - n);
+  return date.toISOString();
+};
 
 const hoursAgo = (n) => {
   const d = new Date(2026, 9, 26, 10, 30);
@@ -568,257 +497,75 @@ export const reviewRefund = ({ refundId, decision, reason, message = "" }) => {
 };
 // ---------------------------------------------------------------------------
 // User management: riders (admin)
-// Supports search, status, riderType, and minDeliveries filtering.
-// Falls back seamlessly to mock riders if backend API is unavailable/empty.
-// ---------------------------------------------------------------------------
 
-const RIDER_FIRST_NAMES = [
-  "Musa",
-  "Emeka",
-  "Babatunde",
-  "Chinedu",
-  "Ibrahim",
-  "Taye",
-  "Osaze",
-  "Femi",
-  "Suleiman",
-  "Victor",
-  "Amina",
-  "Kemi",
-];
-
-const RIDER_LAST_NAMES = [
-  "Bello",
-  "Okafor",
-  "Adeyemi",
-  "Eze",
-  "Aliyu",
-  "Taiwo",
-  "Omoregie",
-  "Balogun",
-  "Abubakar",
-  "Idowu",
-  "Nwachukwu",
-  "Sanusi",
-];
-
-const RIDER_STATUSES = ["active", "online", "active", "offline", "active", "pending", "suspended"];
-const RIDER_FLEETS = [
-  "Swift Parcel Ltd",
-  "Edo Express Logistics",
-  "RapidRide Couriers",
-  "Benin Dispatch Co.",
-  null,
-  "GreenLane Movers",
-];
-
-export const MOCK_ADMIN_RIDERS = Array.from({ length: 54 }, (_, i) => {
-  const first = RIDER_FIRST_NAMES[i % RIDER_FIRST_NAMES.length];
-  const last = RIDER_LAST_NAMES[(i * 3) % RIDER_LAST_NAMES.length];
-  const fleet = RIDER_FLEETS[i % RIDER_FLEETS.length];
-  const joined = new Date(2026, 4, 10);
-  joined.setDate(joined.getDate() + i * 3);
+const normalizeAdminRider = (rider) => {
+  const approvalStatus = rider.approval_status.toLowerCase();
+  const fleet = rider.fleet?.name ?? rider.fleet?.business_name ??
+    (typeof rider.fleet === "string" ? rider.fleet : null);
+  const firstName = rider.first_name ?? "";
+  const lastName = rider.last_name ?? "";
   return {
-    id: String(8010 + i),
-    code: `ZRD-${8010 + i}`,
-    firstName: first,
-    lastName: last,
-    name: `${first} ${last}`,
-    phone: `0803456${String(1200 + i).padStart(4, "0")}`,
-    email: `${first}.${last}${i}@zummeyrider.com`.toLowerCase(),
-    riderType: fleet ? "Fleet Rider" : "Independent",
-    fleet: fleet ?? "Independent",
-    status: RIDER_STATUSES[i % RIDER_STATUSES.length],
-    rating: Number((4.1 + ((i * 7) % 10) * 0.1).toFixed(1)),
-    deliveriesCompleted: 12 + ((i * 19) % 220),
-    dateJoined: joined.toISOString().slice(0, 10),
-    profile_picture_url: null,
-  };
-});
-
-const normalizeApiRider = (r, i) => {
-  const firstName = r.first_name || r.firstName || r.user?.first_name || "";
-  const lastName = r.last_name || r.lastName || r.user?.last_name || "";
-  const name = `${firstName} ${lastName}`.trim() || r.name || `Rider ${i + 1}`;
-  const fleet = r.fleet?.name || r.fleet || null;
-  return {
-    id: String(r.id || r.profile_id || 8010 + i),
-    code: `ZRD-${r.id || r.profile_id || 8010 + i}`,
+    id: String(rider.rider_id),
+    code: `ZRD-${rider.rider_id}`,
     firstName,
     lastName,
-    name,
-    phone: r.user_phone || r.phoneNumber || r.phone_number || r.user?.phone_number || "—",
-    email: r.user_email || r.email || r.user?.email || "—",
-    riderType: fleet ? "Fleet Rider" : (r.riderType || "Independent"),
-    fleet: fleet ?? "Independent",
-    status: r.is_online === true ? "online" : r.is_online === false ? "offline" : (r.status || "active").toLowerCase(),
-    rating: r.rating ? Number(r.rating) : Number((4.2 + (i % 8) * 0.1).toFixed(1)),
-    deliveriesCompleted: r.total_deliveries ?? r.deliveriesCompleted ?? (10 + ((i * 7) % 50)),
-    dateJoined: r.created_at?.slice(0, 10) || r.date_joined?.slice(0, 10) || "2026-05-10",
-    profile_picture_url: r.profile_picture_url || r.image || null,
+    name: [firstName, lastName].filter(Boolean).join(" ") || "Unnamed rider",
+    phone: rider.phone_number,
+    email: rider.email,
+    dateJoined: rider.created_at,
+    profile_picture_url: rider.profile_picture_url,
+    approvalStatus,
+    status: rider.is_active ? (approvalStatus === "approved" ? "active" : approvalStatus) : "suspended",
+    riderType: rider.fleet ? "Fleet Rider" : "Independent",
+    fleet,
+    fleetName: fleet,
+    address: [rider.city, rider.state].filter(Boolean).join(", "),
   };
-};
-
-export const fetchAllAdminRiders = async () => {
-  try {
-    const { fetchRiders } = await import("./authRiders");
-    const response = await fetchRiders();
-    const list = Array.isArray(response?.data?.responseDetails?.results)
-      ? response.data.responseDetails.results
-      : Array.isArray(response?.data?.results)
-        ? response.data.results
-        : Array.isArray(response?.data)
-          ? response.data
-          : [];
-    if (list.length > 0) {
-      return list.map(normalizeApiRider);
-    }
-  } catch (_) {
-    // Backend endpoint not active or returned error — fallback to mock
-  }
-  return MOCK_ADMIN_RIDERS;
-};
-
-const filterRiderList = (riders, { search = "", status = "all", riderType = "all", minDeliveries = 0 } = {}) => {
-  const term = search.trim().toLowerCase();
-  return riders.filter((r) => {
-    if (status !== "all" && r.status.toLowerCase() !== status.toLowerCase()) return false;
-    if (riderType !== "all" && r.riderType.toLowerCase() !== riderType.toLowerCase()) return false;
-    if (r.deliveriesCompleted < minDeliveries) return false;
-    if (term) {
-      const match = [r.name, r.code, r.phone, r.email, r.fleet, r.riderType].some((v) =>
-        String(v ?? "").toLowerCase().includes(term)
-      );
-      if (!match) return false;
-    }
-    return true;
-  });
 };
 
 export const getAdminRiders = async ({
   page = 1,
   pageSize = 10,
-  search = "",
+  search,
   status = "all",
   riderType = "all",
-  minDeliveries = 0,
+  minDeliveries,
 } = {}) => {
-  const allRiders = await fetchAllAdminRiders();
-  const matches = filterRiderList(allRiders, { search, status, riderType, minDeliveries });
-  const start = (page - 1) * pageSize;
-  return delay({
-    results: matches.slice(start, start + pageSize),
-    count: matches.length,
-    totalPages: Math.max(1, Math.ceil(matches.length / pageSize)),
-  });
+  if (riderType !== "all" || minDeliveries || ["online", "offline"].includes(status)) {
+    throw new Error("Rider type, delivery count and online status filters are still awaiting backend support.");
+  }
+  const approvalStatus = { pending: "pending", active: "approved", approved: "approved", rejected: "rejected" }[status];
+  const isActive = status === "suspended" ? false : status === "active" ? true : undefined;
+  const response = await listAdminRiders({ page, pageSize, search, approvalStatus, isActive });
+  return normalizeAdminPage(response, normalizeAdminRider, pageSize);
 };
 
-export const exportAdminRiders = async ({
-  search = "",
-  status = "all",
-  riderType = "all",
-  minDeliveries = 0,
-} = {}) => {
-  const allRiders = await fetchAllAdminRiders();
-  return delay(filterRiderList(allRiders, { search, status, riderType, minDeliveries }), 400);
-};
+export const exportAdminRiders = (filters) => exportAdminPages(getAdminRiders, filters);
 
 export const getRiderDetails = async (id) => {
-  const allRiders = await fetchAllAdminRiders();
-  const rider = allRiders.find((r) => String(r.id) === String(id)) || allRiders[0];
-  if (!rider) return Promise.reject(new Error("Rider not found"));
-
-  const seed = Number(rider.id) || 8010;
-
-  return delay({
-    ...rider,
-    code: rider.code || `ZFL - ${rider.id}`,
-    fleetName: rider.fleet && rider.fleet !== "Independent" ? rider.fleet : "Falcon Fleet",
-    // Profile extras
-    gender: "Male",
-    dob: "14 Mar 2000",
-    address: "22 Airport Road ,Benin City",
-    emergencyContact: `090456${String(7890 + seed).slice(-4)}`,
-    nin: `5439${String(seed * 1234).slice(0, 8)}`,
-    // Vehicle details
-    vehicleType: "Motorbike",
-    vehicleMakeModel: "Suzuki",
-    vehicleYear: "2022",
-    vehiclePlate: `BEN -946XY`,
-    vehicleColor: "Black",
-    gpsTrackerSn: `GPS${64000 + (seed % 1000)}`,
-    insuranceExpiry: "2026-12-18",
-    roadWorthiness: "Valid till Sep 2026",
-    appliedDate: rider.appliedDate || "Applied Oct 12, 2026",
-    documents: [
-      {
-        id: "drivers_license",
-        title: "Drivers License",
-        category: "license",
-        uploadedAt: "Uploaded Oct 8 , 2026",
-        status: "verified",
-        mimeType: "image/png",
-        url: CertificateImage,
-      },
-      {
-        id: "passport_photo",
-        title: "Passport Photograph",
-        category: "identity",
-        uploadedAt: "Uploaded Oct 8 , 2026",
-        status: "verified",
-        mimeType: "image/png",
-        url: CertificateImage,
-      },
-      {
-        id: "government_id",
-        title: "Government ID (NIN)",
-        category: "identity",
-        uploadedAt: "Uploaded Oct 8 , 2026",
-        status: "verified",
-        mimeType: "image/png",
-        url: CertificateImage,
-      },
-      {
-        id: "vehicle_reg",
-        title: "Vehicle Registration",
-        category: "license",
-        uploadedAt: "Uploaded Oct 8 , 2026",
-        status: "verified",
-        mimeType: "image/png",
-        url: CertificateImage,
-      },
-    ],
-    lastReview: rider.lastReview ?? null,
-  });
-};
-
-const RIDER_REVIEW_STATUS = {
-  approve: "active",
-  reject: "rejected",
-  clarify: "clarification",
-};
-
-export const submitRiderReview = async ({
-  riderId,
-  decision,
-  note = "",
-  itemsNeeded = [],
-  reason = "",
-}) => {
-  const allRiders = await fetchAllAdminRiders();
-  const rider = allRiders.find((r) => String(r.id) === String(riderId)) || allRiders[0];
-  if (!rider) return Promise.reject(new Error("Rider not found"));
-
-  rider.status = RIDER_REVIEW_STATUS[decision] || rider.status;
-  rider.lastReview = {
-    decision,
-    note,
-    itemsNeeded,
-    reason,
-    reviewedAt: new Date().toISOString(),
+  const [{ responseDetails: rider }, { responseDetails: verification }] = await Promise.all([
+    fetchAdminRider(id),
+    fetchAdminRiderVerificationStatus(id),
+  ]);
+  return {
+    ...normalizeAdminRider(rider),
+    verification,
+    documents: rider.documents.map((document) => ({
+      id: document.document,
+      title: document.original_filename || document.document.replaceAll("_", " "),
+      category: document.document.includes("license") ? "license" : "identity",
+      uploadedAt: document.uploaded_at,
+      isImage: /\.(png|jpe?g|webp|gif|bmp)$/i.test(document.original_filename ?? ""),
+      url: document.url,
+      status: document.upload_status?.toLowerCase() ?? (verification.documents_submitted?.[document.document] ? "submitted" : "missing"),
+    })),
   };
+};
 
-  return delay({ riderId: rider.id, status: rider.status, review: rider.lastReview }, 600);
+export const submitRiderReview = async ({ riderId, decision, note, reason }) => {
+  if (decision === "approve") return approveAdminRider(riderId);
+  if (decision === "reject") return rejectAdminRider(riderId, [reason, note].filter(Boolean).join("\n"));
+  throw new Error("Requesting more rider information is still awaiting backend support.");
 };
 
 // ---------------------------------------------------------------------------
@@ -947,35 +694,10 @@ export const getRiderIncidents = async (riderId, { page = 1, pageSize = 10 } = {
   });
 };
 
-// Update rider status (approve / suspend / reactivate)
-export const updateRiderStatus = async ({ riderId, status }) => {
-  const allRiders = await fetchAllAdminRiders();
-  const rider = allRiders.find((r) => String(r.id) === String(riderId));
-  if (rider) rider.status = status;
-  return delay({ riderId, status }, 500);
+export const updateRiderStatus = ({ riderId, actionId }) => {
+  const update = { approve: approveAdminRider, suspend: suspendAdminRider, reactivate: reactivateAdminRider }[actionId];
+  return update(riderId);
 };
-
-// Rider profile extras (gender, DOB, address etc.) — augments getRiderDetails
-export const getRiderProfileExtras = async (riderId) => {
-  const seed = Number(riderId) || 8010;
-  return delay({
-    gender: "Male",
-    dob: "14 Mar 2000",
-    address: "22 Airport Road ,Benin City",
-    emergencyContact: `090456${String(7890 + seed).slice(-4)}`,
-    nin: `5439${String(seed * 1234).slice(0, 8)}`,
-    vehicleType: "Motorbike",
-    vehicleMakeModel: "Suzuki",
-    vehicleYear: "2022",
-    vehiclePlate: `BEN -946XY`,
-    vehicleColor: "Black",
-    gpsTrackerSn: `GPS${64000 + (seed % 1000)}`,
-    insuranceExpiry: "2026-12-18",
-    roadWorthiness: "Valid till Sep 2026",
-  });
-};
-
-
 
 // ---------------------------------------------------------------------------
 // Dispatch management (admin)

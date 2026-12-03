@@ -190,7 +190,7 @@ const Customers = () => {
                           <td className="py-4 pr-4">
                             <StatusBadge status={customer.status} />
                           </td>
-                          <td className="py-4 pr-4 tabular-nums">{customer.totalOrders}</td>
+                          <td className="py-4 pr-4 tabular-nums">{customer.totalOrders ?? "—"}</td>
                           <td className="py-4 pr-4 font-medium whitespace-nowrap">{formatLongDate(customer.dateJoined)}</td>
                           <td className="py-4 text-right">
                             <RowActionsMenu

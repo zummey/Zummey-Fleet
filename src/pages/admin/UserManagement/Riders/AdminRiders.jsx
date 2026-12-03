@@ -1,8 +1,8 @@
 import { useAdminAbility } from "../../../../auth/useAdminAbility";
-import React, { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Bike, Search, Star } from "lucide-react";
+import { Bike, Star } from "lucide-react";
 import AdminStatCard from "../../Dashboard/AdminStatCard";
 import AdminStatsSkeleton from "../../Dashboard/AdminStatsSkeleton";
 import { getTabById } from "../../Dashboard/adminDashboard.config";
@@ -10,19 +10,18 @@ import StatusBadge from "../../components/StatusBadge";
 import RowActionsMenu from "../../components/RowActionsMenu";
 import Pagination from "../../components/Pagination";
 import ErrorBox from "../../components/ErrorBox";
-import FilterPanel from "../../components/FilterPanel";
-import { defaultsFor, filtersFromParams, filtersToParams } from "../../components/filters";
-import ExportPanel from "../../components/ExportPanel";
+import TableToolbar from "../../components/TableToolbar";
+import EmptyState from "../../components/EmptyState";
 import { exportRows } from "../../components/exporters";
 import { formatLongDate } from "../../components/formatters";
-import { useDebouncedValue } from "../../components/useDebouncedValue";
+import { useTableParams } from "../../components/useTableParams";
 import {
   RIDERS_PAGE_SIZE,
   RIDERS_SUMMARY_TAB_ID,
   RIDER_COLUMNS,
   RIDER_EXPORT_COLUMNS,
   RIDER_FILTER_GROUPS,
-  RIDER_QUERY_PARAMS as P,
+  RIDER_QUERY_PARAMS,
   RIDER_ROW_ACTIONS,
   toRiderQuery,
 } from "./riders.config";
@@ -68,36 +67,9 @@ const RiderAvatar = ({ rider }) => {
 const AdminRiders = ({ onAction }) => {
   const canEdit = useAdminAbility().can("edit", "riders");
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const page = Math.max(1, Number(searchParams.get(P.page)) || 1);
-  const search = searchParams.get(P.search) ?? "";
-  const filters = filtersFromParams(RIDER_FILTER_GROUPS, searchParams);
+  const table = useTableParams({ filterGroups: RIDER_FILTER_GROUPS, keys: RIDER_QUERY_PARAMS });
+  const { page, search, filters } = table;
   const query = { search, ...toRiderQuery(filters) };
-
-  // Input updates immediately; the URL (and query) follows once typing pauses
-  const [searchInput, setSearchInput] = useState(search);
-  const debouncedSearch = useDebouncedValue(searchInput);
-
-  // Merge param changes into the URL. Changing search/filter always returns to page 1.
-  const updateParams = (changes, { resetPage = true } = {}) => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        Object.entries(changes).forEach(([key, value]) => {
-          if (value === "" || value == null) next.delete(key);
-          else next.set(key, String(value));
-        });
-        if (resetPage) next.delete(P.page);
-        return next;
-      },
-      { replace: true }
-    );
-  };
-
-  useEffect(() => {
-    if (debouncedSearch.trim() !== search) updateParams({ [P.search]: debouncedSearch.trim() });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to the debounced input
-  }, [debouncedSearch]);
 
   const stats = useAdminDashboardStats();
   const riders = useAdminRiders({ page, pageSize: RIDERS_PAGE_SIZE, ...query });
@@ -133,7 +105,6 @@ const AdminRiders = ({ onAction }) => {
   });
 
   const totalPages = riders.data?.totalPages ?? 1;
-  const isFiltered = !!search || JSON.stringify(filters) !== JSON.stringify(defaultsFor(RIDER_FILTER_GROUPS));
 
   const handleAction = (actionId, rider) => {
     if (onAction) {
@@ -170,61 +141,44 @@ const AdminRiders = ({ onAction }) => {
       )}
 
       <section className="rounded-2xl bg-white p-5 sm:p-6">
-        {/* Toolbar */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h4 className="text-base font-semibold text-[#343C6A]">
-            All Riders
-            {riders.data && (
-              <span className="ml-2 text-sm font-normal text-gray-400 tabular-nums">
-                ({riders.data.count.toLocaleString()})
-              </span>
-            )}
-          </h4>
-
-          <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search name, ID, phone or fleet"
-                aria-label="Search riders"
-                className="w-full rounded-full bg-gray-50 py-2 pr-4 pl-9 text-sm placeholder-gray-400 focus:bg-white focus:ring-2 focus:ring-[#FFF4E8] focus:outline-none"
-              />
-            </div>
-
-            <FilterPanel
-              groups={RIDER_FILTER_GROUPS}
-              value={filters}
-              onApply={(selection) => updateParams(filtersToParams(RIDER_FILTER_GROUPS, selection))}
-              onDraftChange={setDraftFilters}
-              resultCount={draftCount.data}
-              isCounting={draftCount.isFetching}
-            />
-
-            <ExportPanel
-              title="Export Riders"
-              noun={{ one: "Rider", other: "Riders" }}
-              onOpenChange={setExportOpen}
-              onExport={exporter.mutateAsync}
-              scopes={[
-                {
-                  id: "all",
-                  label: "All Riders",
-                  count: totalCount.data,
-                  description: `${(totalCount.data ?? 0).toLocaleString()} Riders in total`,
-                },
-                {
-                  id: "current",
-                  label: "Current View",
-                  count: riders.isLoading ? undefined : rows.length,
-                  description: `${rows.length} Rider${rows.length === 1 ? "" : "s"} shown in this page`,
-                },
-              ]}
-            />
-          </div>
-        </div>
+        <TableToolbar
+          title="All Riders"
+          count={riders.data?.count}
+          search={{
+            value: table.searchInput,
+            onChange: table.setSearchInput,
+            placeholder: "Search name, ID, phone or fleet",
+            label: "Search riders",
+          }}
+          filter={{
+            groups: RIDER_FILTER_GROUPS,
+            value: filters,
+            onApply: table.applyFilters,
+            onDraftChange: setDraftFilters,
+            resultCount: draftCount.data,
+            isCounting: draftCount.isFetching,
+          }}
+          exportPanel={{
+            title: "Export Riders",
+            noun: { one: "Rider", other: "Riders" },
+            onOpenChange: setExportOpen,
+            onExport: exporter.mutateAsync,
+            scopes: [
+              {
+                id: "all",
+                label: "All Riders",
+                count: totalCount.data,
+                description: `${(totalCount.data ?? 0).toLocaleString()} Riders in total`,
+              },
+              {
+                id: "current",
+                label: "Current View",
+                count: riders.isLoading ? undefined : rows.length,
+                description: `${rows.length} Rider${rows.length === 1 ? "" : "s"} shown in this page`,
+              },
+            ],
+          }}
+        />
 
         {riders.isError ? (
           <ErrorBox
@@ -314,7 +268,7 @@ const AdminRiders = ({ onAction }) => {
 
                           {/* Deliveries Completed */}
                           <td className="py-4 pr-4 tabular-nums font-medium">
-                            {rider.deliveriesCompleted ?? 0}
+                            {rider.deliveriesCompleted ?? "—"}
                           </td>
 
                           {/* Date Joined */}
@@ -337,32 +291,14 @@ const AdminRiders = ({ onAction }) => {
             </div>
 
             {!riders.isLoading && rows.length === 0 && (
-              <div className="flex flex-col items-center py-12 text-center">
-                <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400">
-                  <Bike size={22} />
-                </span>
-                <p className="text-sm font-medium text-[#343C6A]">
-                  {isFiltered ? "No riders match" : "No riders yet"}
-                </p>
-                <p className="mt-1 text-xs text-gray-400">
-                  {isFiltered ? "Try a different search term or filter." : "Riders will appear here once they register."}
-                </p>
-                {isFiltered && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchInput("");
-                      updateParams({
-                        [P.search]: "",
-                        ...filtersToParams(RIDER_FILTER_GROUPS, defaultsFor(RIDER_FILTER_GROUPS)),
-                      });
-                    }}
-                    className="mt-3 text-sm font-medium text-[#EB4827] hover:underline"
-                  >
-                    Clear search and filters
-                  </button>
-                )}
-              </div>
+              <EmptyState
+                icon={Bike}
+                title={table.isFiltered ? "No riders match" : "No riders yet"}
+                description={
+                  table.isFiltered ? "Try a different search term or filter." : "Riders will appear here once they register."
+                }
+                action={table.isFiltered ? { label: "Clear search and filters", onClick: table.clearAll } : undefined}
+              />
             )}
 
             {rows.length > 0 && (
@@ -370,7 +306,7 @@ const AdminRiders = ({ onAction }) => {
                 <Pagination
                   page={page}
                   totalPages={totalPages}
-                  onChange={(next) => updateParams({ [P.page]: next }, { resetPage: false })}
+                  onChange={table.setPage}
                   disabled={riders.isFetching}
                 />
               </div>

@@ -7,6 +7,7 @@ const ApproveRiderModal = ({
   onClose,
   onConfirm,
   isSubmitting = false,
+  error,
 }) => {
   if (!isOpen) return null;
 
@@ -40,6 +41,11 @@ const ApproveRiderModal = ({
           The rider application will be approved. Their status will change to Active and they will be able to start accepting orders.
         </p>
 
+        {error && (
+          <p role="alert" className="px-5 py-2 text-sm text-red-700">
+            {error.response?.data?.responseMessage || error.message}
+          </p>
+        )}
         <div className="mt-6 flex items-center justify-end gap-3 pt-2">
           <button
             type="button"
