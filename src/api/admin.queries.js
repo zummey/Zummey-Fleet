@@ -30,11 +30,11 @@ import {
   searchDispatchCandidates,
 } from "./admin.service";
 
-export const useAdminDashboardStats = ({ enabled = true } = {}) => {
+export const useAdminDashboardStats = (tab) => {
   return useQuery({
-    queryKey: ["admin", "dashboard", "stats"],
-    queryFn: getAdminDashboardStats,
-    enabled,
+    queryKey: ["admin", "dashboard", "stats", tab],
+    queryFn: ({ signal }) => getAdminDashboardStats(tab, { signal }),
+    enabled: Boolean(tab),
     staleTime: 1000 * 60 * 5, // Data stays fresh for 5 minutes
     refetchInterval: 60 * 1000, // Refetch every 1 minute
     retry: 2,

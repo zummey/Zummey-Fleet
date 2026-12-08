@@ -19,9 +19,11 @@ const AdminStatCard = ({ card, stat }) => {
         {stat ? formatValue(stat.value) : "—"}
       </p>
 
-      <p className={`mt-2 text-xs ${TONE_STYLES[tone] ?? TONE_STYLES.neutral}`}>
-        {stat?.caption ?? "No data yet"}
-      </p>
+      {stat?.caption && (
+        <p className={`mt-2 text-xs ${TONE_STYLES[tone] ?? TONE_STYLES.neutral}`}>
+          {stat.caption}
+        </p>
+      )}
     </div>
   );
 };

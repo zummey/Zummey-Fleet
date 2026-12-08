@@ -13,36 +13,42 @@ import {
 } from "./adminUsers.service";
 import CertificateImage from "../assets/certificate.png";
 
-// TODO: Replace with the real endpoint once the backend is ready, e.g.
-//   export const getAdminDashboardStats = async () => {
-//     const { data } = await api.get("/admin/dashboard/stats/");
-//     return data;
-//   };
-//
-// Expected shape: one object per tab id (see adminDashboard.config.js),
-// each stat as { value, caption, tone? } where tone is positive | negative | info | neutral.
+import api from "./axios";
 
-const MOCK_ADMIN_STATS = {
+const DASHBOARD_ENDPOINTS = {
+  customers: "customers",
+  riders: "riders",
+  orders: "deliveries",
+};
+
+const DASHBOARD_FIELDS = {
   customers: {
-    totalUsers: { value: 24308, caption: "+4.2% vs last month" },
-    activeUsers: { value: 18942, caption: "+2.1% vs last month" },
-    newUsers: { value: 312, caption: "+12% vs last month" },
+    totalCustomers: "total_customers",
+    activeCustomers: "active",
+    suspendedCustomers: "suspended",
   },
   riders: {
-    totalRiders: { value: 1204, caption: "+3.4% vs last month" },
-    availableRiders: { value: 386, caption: "Ready for dispatch" },
-    ridersOnDelivery: { value: 214, caption: "Currently Active" },
+    totalRiders: "total_riders",
+    pendingApplications: "pending_applications",
+    approvedRiders: "approved",
+    rejectedRiders: "rejected",
+    suspendedRiders: "suspended",
   },
+  orders: {
+    totalDeliveries: "total_deliveries",
+    pendingOrders: "pending",
+    activeOrders: "active",
+    completedOrders: "completed",
+    failedOrders: "failed",
+    cancelledOrders: "cancelled",
+  },
+};
+
+const MOCK_ADMIN_STATS = {
   fleet: {
     totalFleetOwners: { value: 96, caption: "+5 new this month" },
     activeFleets: { value: 61, caption: "of 96 total" },
     totalVehicles: { value: 47, caption: "27 active • 15 inactive" },
-  },
-  orders: {
-    pendingOrders: { value: 2, caption: "Awaiting dispatch" },
-    activeOrders: { value: 8, caption: "+8.6% vs yesterday" },
-    completedOrders: { value: 5, caption: "+6.1% this month" },
-    failedOrders: { value: 2, caption: "12% vs last week" },
   },
   financial: {
     totalRevenue: { value: 48_200_000, caption: "+9.3% vs last week" },
@@ -56,8 +62,26 @@ const MOCK_ADMIN_STATS = {
   },
 };
 
-export const getAdminDashboardStats = () =>
-  new Promise((resolve) => setTimeout(() => resolve(MOCK_ADMIN_STATS), 600));
+export const getAdminDashboardStats = async (tab, { signal } = {}) => {
+  const endpoint = DASHBOARD_ENDPOINTS[tab];
+  if (!endpoint) return MOCK_ADMIN_STATS[tab];
+
+  const { data } = await api.get(`/administrations/v1/dashboard/${endpoint}/`, { signal });
+  const details = data?.responseDetails;
+  if (data?.responseCode !== "00" || !details) {
+    throw new Error(data?.responseMessage || "Could not load dashboard statistics.");
+  }
+
+  return Object.fromEntries(
+    Object.entries(DASHBOARD_FIELDS[tab]).map(([key, field]) => {
+      const value = details[field];
+      if (!Number.isFinite(value)) {
+        throw new Error("The dashboard API returned an invalid count.");
+      }
+      return [key, { value }];
+    }),
+  );
+};
 
 // ---------------------------------------------------------------------------
 // Fleet management (admin)

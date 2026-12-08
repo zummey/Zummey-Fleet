@@ -9,10 +9,9 @@
 import {
   Users,
   UserCheck,
-  UserPlus,
+  UserX,
   Bike,
   Clock,
-  Route,
   Home,
   Truck,
   ClipboardList,
@@ -68,9 +67,9 @@ export const STAT_TABS = [
     title: "Customer Statistics",
     icon: Users,
     cards: [
-      { key: "totalUsers", label: "Total Users", icon: Users, ...TILE.blue, format: "number", defaultTone: "positive" },
-      { key: "activeUsers", label: "Active Users", icon: UserCheck, ...TILE.green, format: "number", defaultTone: "positive" },
-      { key: "newUsers", label: "New Users", icon: UserPlus, ...TILE.pink, format: "number", defaultTone: "positive" },
+      { key: "totalCustomers", label: "Total Customers", icon: Users, ...TILE.blue, format: "number", defaultTone: "positive" },
+      { key: "activeCustomers", label: "Active Customers", icon: UserCheck, ...TILE.green, format: "number", defaultTone: "positive" },
+      { key: "suspendedCustomers", label: "Suspended Customers", icon: UserX, ...TILE.red, format: "number", defaultTone: "positive" },
     ],
   },
   {
@@ -80,8 +79,10 @@ export const STAT_TABS = [
     icon: Bike,
     cards: [
       { key: "totalRiders", label: "Total Riders", icon: Bike, ...TILE.orange, format: "number", defaultTone: "positive" },
-      { key: "availableRiders", label: "Available Riders", icon: Clock, ...TILE.green, format: "number", defaultTone: "negative" },
-      { key: "ridersOnDelivery", label: "Riders on Delivery", icon: Route, ...TILE.blue, format: "number", defaultTone: "info" },
+      { key: "pendingApplications", label: "Pending Applications", icon: Clock, ...TILE.orange, format: "number" },
+      { key: "approvedRiders", label: "Approved Riders", icon: UserCheck, ...TILE.green, format: "number" },
+      { key: "rejectedRiders", label: "Rejected Riders", icon: CircleX, ...TILE.red, format: "number" },
+      { key: "suspendedRiders", label: "Suspended Riders", icon: UserX, ...TILE.red, format: "number" },
     ],
   },
   {
@@ -101,10 +102,12 @@ export const STAT_TABS = [
     title: "Order Statistics",
     icon: ClipboardList,
     cards: [
+      { key: "totalDeliveries", label: "Total Deliveries", icon: ClipboardList, ...TILE.purple, format: "number" },
       { key: "pendingOrders", label: "Pending Orders", icon: Timer, ...TILE.orange, format: "number", defaultTone: "neutral" },
       { key: "activeOrders", label: "Active Orders", icon: Repeat, ...TILE.blue, format: "number", defaultTone: "positive" },
       { key: "completedOrders", label: "Completed Orders", icon: CircleCheck, ...TILE.green, format: "number", defaultTone: "positive" },
       { key: "failedOrders", label: "Failed Orders", icon: CircleX, ...TILE.red, format: "number", defaultTone: "negative" },
+      { key: "cancelledOrders", label: "Cancelled Orders", icon: CircleX, ...TILE.red, format: "number" },
     ],
   },
   {

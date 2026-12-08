@@ -24,7 +24,7 @@ const AdminFleetManagement = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Math.max(1, Number(searchParams.get(PAGE_QUERY_PARAM)) || 1);
 
-  const stats = useAdminDashboardStats();
+  const stats = useAdminDashboardStats(FLEET_SUMMARY_TAB_ID);
   const fleets = useFleetOwners({ page, pageSize: FLEET_PAGE_SIZE });
 
   const setPage = (next) => {
@@ -65,7 +65,7 @@ const AdminFleetManagement = () => {
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {summaryTab.cards.map((card) => (
-            <AdminStatCard key={card.key} card={card} stat={stats.data?.[FLEET_SUMMARY_TAB_ID]?.[card.key]} />
+            <AdminStatCard key={card.key} card={card} stat={stats.data?.[card.key]} />
           ))}
         </div>
       )}
