@@ -55,7 +55,7 @@ const CacDetailsTab = ({ cac }) => {
           )}
         </div>
       ) : (
-        <p className="text-sm text-gray-400">No CAC document uploaded.</p>
+        <p className="text-sm text-gray-400">No CAC document available.</p>
       )}
     </div>
   );

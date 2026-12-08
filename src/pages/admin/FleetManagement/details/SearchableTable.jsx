@@ -1,22 +1,18 @@
 import React, { useState } from "react";
 import { Search } from "lucide-react";
+import Pagination from "../../components/Pagination";
 import ErrorBox from "../../components/ErrorBox";
 
-/**
- * Card-row table with a client-side search box, shared by the
- * Fleet Riders and Fleet Vehicles tabs.
- *
- * - query: TanStack query result whose `data` is an array
- * - searchKeys: row fields the search box matches against
- * - renderRow: (row) => array of cell nodes, one per column
- */
-const SearchableTable = ({ title, columns, query, searchKeys, renderRow, getRowKey, emptyText, minWidth = "min-w-[640px]" }) => {
-  const [search, setSearch] = useState("");
-  const term = search.trim().toLowerCase();
-
-  const rows = (query.data ?? []).filter(
-    (row) => !term || searchKeys.some((k) => String(row[k] ?? "").toLowerCase().includes(term))
-  );
+const SearchableTable = ({ title, columns, query, searchKeys, renderRow, getRowKey, emptyText, minWidth = "min-w-[640px]", table }) => {
+  const [localSearch, setLocalSearch] = useState("");
+  const search = table ? table.searchInput : localSearch;
+  const setSearch = table ? table.setSearchInput : setLocalSearch;
+  const term = (table ? table.search : search).trim().toLowerCase();
+  const rows = table
+    ? query.data?.results ?? []
+    : (query.data ?? []).filter((row) => !term || searchKeys.some((key) =>
+        String(row[key] ?? "").toLowerCase().includes(term)
+      ));
 
   return (
     <div className="space-y-4">
@@ -76,9 +72,17 @@ const SearchableTable = ({ title, columns, query, searchKeys, renderRow, getRowK
           </table>
 
           {!query.isLoading && rows.length === 0 && (
-            <p className="py-10 text-center text-sm text-gray-400">{term ? `No results for "${search}".` : emptyText}</p>
+            <p className="py-10 text-center text-sm text-gray-400">{term ? `No results for "${table?.search ?? search}".` : emptyText}</p>
           )}
         </div>
+      )}
+      {table && query.data && (
+        <Pagination
+          page={table.page}
+          totalPages={query.data.totalPages}
+          onChange={table.setPage}
+          disabled={query.isFetching}
+        />
       )}
     </div>
   );

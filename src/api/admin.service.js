@@ -11,7 +11,6 @@ import {
   suspendAdminCustomer,
   suspendAdminRider,
 } from "./adminUsers.service";
-import CertificateImage from "../assets/certificate.png";
 
 import api from "./axios";
 
@@ -85,15 +84,6 @@ export const getAdminDashboardStats = async (tab, { signal } = {}) => {
 
 // ---------------------------------------------------------------------------
 // Fleet management (admin)
-// TODO: Replace mocks with real endpoints once the backend is ready, e.g.
-//   getFleetOwners      -> api.get("/admin/fleets/", { params: { page, page_size } })
-//   getFleetDetails     -> api.get(`/admin/fleets/${id}/`)
-//   getFleetRiders      -> api.get(`/admin/fleets/${id}/riders/`)
-//   getFleetVehicles    -> api.get(`/admin/fleets/${id}/vehicles/`)
-//   getFleetPerformance -> api.get(`/admin/fleets/${id}/performance/`)
-//   submitFleetReview   -> api.post(`/admin/fleets/${id}/review/`, payload)
-// ---------------------------------------------------------------------------
-
 const delay = (data, ms = 500) => new Promise((resolve) => setTimeout(() => resolve(data), ms));
 
 const COMPANIES = [
@@ -104,100 +94,94 @@ const COMPANIES = [
   ["GreenLane Movers", "Tunde Bakare"],
   ["Prime Route Ltd", "Ngozi Eze"],
 ];
-const FLEET_STATUSES = ["active", "active", "active", "suspended", "active", "pending"];
+const ADMIN_FLEETS = "/administrations/v1/fleets/";
+const fleetPath = (id) => `${ADMIN_FLEETS}${encodeURIComponent(id)}/`;
 
-const MOCK_FLEETS = Array.from({ length: 24 }, (_, i) => {
-  const [companyName, contactPerson] = COMPANIES[i % COMPANIES.length];
-  return {
-    id: String(230 + i),
-    fleetCode: `ZFL - ${230 + i}`,
-    companyName,
-    contactPerson,
-    ridersCount: 12 + (i % 5),
-    vehiclesCount: 18 + (i % 7),
-    status: FLEET_STATUSES[i % FLEET_STATUSES.length],
-  };
+const fleetResponse = ({ data }) => {
+  if (data?.responseCode !== "00") {
+    throw new Error(data?.responseMessage || "The fleet request failed.");
+  }
+  return data.responseDetails;
+};
+
+const normalizeFleet = (fleet) => ({
+  id: String(fleet.fleet_id),
+  fleetCode: String(fleet.fleet_id),
+  companyName: fleet.name || fleet.owner?.company_name || "Unnamed fleet",
+  contactPerson: fleet.owner?.full_name,
+  owner: fleet.owner?.full_name,
+  phone: fleet.contact_phone,
+  email: fleet.contact_email,
+  businessAddress: fleet.address,
+  dateJoined: fleet.created_at,
+  ridersCount: fleet.total_riders,
+  vehiclesCount: fleet.total_vehicles,
+  status: fleet.status,
+  approvalStatus: fleet.is_approved,
+  logo: fleet.logo_url ? { name: "Company logo", url: fleet.logo_url } : null,
 });
 
-const findFleet = (id) => MOCK_FLEETS.find((f) => f.id === String(id));
-
-export const getFleetOwners = ({ page = 1, pageSize = 10 } = {}) => {
-  const start = (page - 1) * pageSize;
-  return delay({
-    results: MOCK_FLEETS.slice(start, start + pageSize),
-    count: MOCK_FLEETS.length,
-    totalPages: Math.max(1, Math.ceil(MOCK_FLEETS.length / pageSize)),
-  });
+const fleetPage = (response, pageSize, normalize) => {
+  const { count, results } = fleetResponse(response);
+  return {
+    count,
+    results: results.map(normalize),
+    totalPages: Math.max(1, Math.ceil(count / pageSize)),
+  };
 };
 
-export const getFleetDetails = (id) => {
-  const fleet = findFleet(id);
-  if (!fleet) return Promise.reject(new Error("Fleet not found"));
+export const getFleetOwners = async ({ page, pageSize, search, approvalStatus, signal }) =>
+  fleetPage(await api.get(ADMIN_FLEETS, {
+    params: { page, page_size: pageSize, search: search || undefined, is_approved: approvalStatus || undefined },
+    signal,
+  }), pageSize, normalizeFleet);
 
-  return delay({
-    ...fleet,
-    owner: fleet.contactPerson,
-    phone: "08131240611",
-    email: "zummey@gmail.com",
-    businessAddress: "24 Sub Street, New Lagos Road, Benin City",
-    dateJoined: "2026-07-24",
-    cac: {
-      registrationNumber: "RC 1829374",
-      dateRegistered: "2021-08-04",
-      registeredName: fleet.companyName,
-      document: {
-        name: "CAC Certificate",
-        mimeType: "image/png",
-        sizeBytes: 476134,
-        uploadedAt: "2026-10-12T16:09:00",
-        url: CertificateImage, // mock asset — backend will supply the real file URL
-      },
-    },
-    logo: { name: "logo.png", url: null },
-    lastReview: fleet.lastReview ?? null,
-  });
+export const getFleetDetails = async (id, { signal } = {}) => {
+  const fleet = fleetResponse(await api.get(fleetPath(id), { signal }));
+  return {
+    ...normalizeFleet(fleet),
+    lastReview: fleet.reviewed_at ? {
+      decision: { approved: "approve", rejected: "reject" }[fleet.is_approved],
+      note: fleet.rejection_reason,
+      reviewedAt: fleet.reviewed_at,
+    } : null,
+    vehicles: (fleet.vehicles ?? []).map((vehicle) => ({
+      id: String(vehicle.vehicle_id),
+      identifier: vehicle.identifier,
+      name: vehicle.vehicle_type,
+      manufacturer: vehicle.vehicle_make,
+      licenseNo: vehicle.vehicle_licence_serial,
+      gpsTrackerSn: vehicle.gps_tracker_serial,
+      status: vehicle.status,
+      imageUrl: vehicle.vehicle_pic_url,
+    })),
+  };
 };
 
-// Review decisions: "approve" | "reject" | "clarify".
-// TODO: replace with the real endpoint, e.g.
-//   api.post(`/admin/fleets/${fleetId}/review/`, { decision, note, checklist })
-const REVIEW_RESULT_STATUS = { approve: "active", reject: "rejected", clarify: "clarification" };
-
-export const submitFleetReview = ({ fleetId, decision, note = "", checklist = {} }) => {
-  const fleet = findFleet(fleetId);
-  if (!fleet) return Promise.reject(new Error("Fleet not found"));
-  if (!REVIEW_RESULT_STATUS[decision]) return Promise.reject(new Error(`Unknown decision "${decision}"`));
-
-  // Mutate the mock so the list and details pages reflect the decision after refetch
-  fleet.status = REVIEW_RESULT_STATUS[decision];
-  fleet.lastReview = { decision, note, checklist, reviewedAt: new Date().toISOString() };
-  return delay({ fleetId: fleet.id, status: fleet.status, review: fleet.lastReview }, 700);
+export const submitFleetReview = async ({ fleetId, decision, note }) => {
+  const path = fleetPath(fleetId);
+  if (decision === "approve") return fleetResponse(await api.post(`${path}approve/`));
+  if (decision === "reject") {
+    const reason = note?.trim();
+    if (!reason) throw new Error("Enter a reason for rejecting the fleet.");
+    return fleetResponse(await api.post(`${path}reject/`, { reason }));
+  }
+  throw new Error("Unsupported fleet review decision.");
 };
 
-export const getFleetRiders = (id) =>
-  delay(
-    Array.from({ length: 8 }, (_, i) => ({
-      id: String(563856 + i),
-      name: ["Uche Kalu", "Ifeanyi Okafor", "Bola Ade", "Musa Bello"][i % 4],
-      phone: `0801234567${i}`,
-      assignedVehicle: `BIKE00${1234 + i}`,
-      status: i % 3 === 2 ? "offline" : "online",
-      fleetId: String(id),
-    }))
-  );
+const normalizeFleetRider = (rider) => ({
+  id: String(rider.rider_id),
+  name: [rider.first_name, rider.last_name].filter(Boolean).join(" ") || "Unnamed rider",
+  phone: rider.phone_number,
+  assignedVehicle: rider.assigned_vehicle?.identifier,
+  status: rider.approval_status?.toLowerCase(),
+});
 
-export const getFleetVehicles = (id) =>
-  delay(
-    Array.from({ length: 8 }, (_, i) => ({
-      id: `BIKE00${123 + i}`,
-      name: ["Yamaha FZ-S V3", "Honda CB125F", "Bajaj Boxer 150"][i % 3],
-      manufacturer: ["Yamaha", "Honda", "Bajaj"][i % 3],
-      licenseNo: `ABJ-${567 + i}XY`,
-      gpsTrackerSn: `GPS456${789 + i}`,
-      status: i % 4 === 3 ? "offline" : "online",
-      fleetId: String(id),
-    }))
-  );
+export const getFleetRiders = async (id, { page, pageSize, search, signal }) =>
+  fleetPage(await api.get(`${fleetPath(id)}riders/`, {
+    params: { page, page_size: pageSize, search: search || undefined },
+    signal,
+  }), pageSize, normalizeFleetRider);
 
 export const getFleetPerformance = () =>
   delay({ completedOrders: 96, averageRating: 4.7, onTimeRate: 96, revenue: 208_000 });

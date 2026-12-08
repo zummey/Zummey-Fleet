@@ -1,7 +1,8 @@
 import React from "react";
 import SearchableTable from "./SearchableTable";
 import StatusBadge from "../../components/StatusBadge";
-import { FLEET_RIDER_COLUMNS } from "../adminFleet.config";
+import { useTableParams } from "../../components/useTableParams";
+import { FLEET_PAGE_SIZE, FLEET_RIDER_COLUMNS } from "../adminFleet.config";
 import { useFleetRiders } from "../../../../api/admin.queries";
 
 const initials = (name = "") =>
@@ -13,14 +14,15 @@ const initials = (name = "") =>
     .toUpperCase();
 
 const FleetRidersTab = ({ fleetId }) => {
-  const riders = useFleetRiders(fleetId);
+  const table = useTableParams({ keys: { page: "riderPage", search: "riderSearch" } });
+  const riders = useFleetRiders(fleetId, { page: table.page, pageSize: FLEET_PAGE_SIZE, search: table.search });
 
   return (
     <SearchableTable
       title="Fleet Riders"
       columns={FLEET_RIDER_COLUMNS}
       query={riders}
-      searchKeys={["name", "id", "phone", "assignedVehicle"]}
+      table={table}
       getRowKey={(r) => r.id}
       emptyText="This fleet has no riders yet."
       renderRow={(rider) => [
@@ -33,7 +35,7 @@ const FleetRidersTab = ({ fleetId }) => {
             <p className="text-xs text-gray-400">ID: {rider.id}</p>
           </div>
         </div>,
-        <span className="font-medium tabular-nums">{rider.phone}</span>,
+        <span className="font-medium tabular-nums">{rider.phone ?? "—"}</span>,
         <span className="font-medium">{rider.assignedVehicle ?? "—"}</span>,
         <StatusBadge status={rider.status} />,
       ]}

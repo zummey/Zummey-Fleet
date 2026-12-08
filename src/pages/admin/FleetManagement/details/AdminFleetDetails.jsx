@@ -30,11 +30,6 @@ const AdminFleetDetails = () => {
     );
   };
 
-  const handleToggleSuspend = () => {
-    // TODO: call suspend/reactivate mutation once the backend endpoint exists,
-    // then invalidate ["admin", "fleets"] so the list and this page refresh.
-  };
-
   const renderTab = () => {
     switch (activeTab.id) {
       case "riders":
@@ -64,7 +59,7 @@ const AdminFleetDetails = () => {
         <ErrorBox title="Error loading fleet" error={fleet.error} onRetry={fleet.refetch} isRetrying={fleet.isFetching} />
       ) : (
         <>
-          <FleetProfileCard fleet={fleet.data} onToggleSuspend={handleToggleSuspend} />
+          <FleetProfileCard fleet={fleet.data} />
 
           <DetailTabs
             tabs={FLEET_DETAIL_TABS}

@@ -4,13 +4,22 @@
 // list page (columns, row actions, page size), status badges,
 // detail tabs, and performance metric cards.
 
-import { Eye, ClipboardCheck, Ban, Trash2, CircleCheck, CircleX, MessageCircleQuestion } from "lucide-react";
+import { Eye, ClipboardCheck, CircleCheck, CircleX } from "lucide-react";
 import { FORMATTERS } from "../Dashboard/adminDashboard.config";
 
 // ---- List page --------------------------------------------------------------
 
-export const FLEET_PAGE_SIZE = 10;
-export const PAGE_QUERY_PARAM = "page";
+export const FLEET_PAGE_SIZE = 20;
+export const FLEET_FILTERS = [{
+  id: "approvalStatus",
+  param: "is_approved",
+  options: [
+    { value: "", label: "All approval statuses" },
+    { value: "pending", label: "Pending" },
+    { value: "approved", label: "Approved" },
+    { value: "rejected", label: "Rejected" },
+  ],
+}];
 
 // Which dashboard stat tab feeds the summary cards at the top of the list page
 export const FLEET_SUMMARY_TAB_ID = "fleet";
@@ -20,15 +29,13 @@ export const FLEET_OWNER_COLUMNS = [
   { key: "contactPerson", label: "Contact Person" },
   { key: "ridersCount", label: "No. of Riders" },
   { key: "vehiclesCount", label: "No. of Vehicles" },
-  { key: "status", label: "Status" },
+  { key: "approvalStatus", label: "Approval Status" },
 ];
 
 // `id` is what AdminFleetManagement switches on when an action is clicked
 export const FLEET_ROW_ACTIONS = [
   { id: "view", label: "View Details", icon: Eye },
   { id: "review", label: "Review Fleet", icon: ClipboardCheck },
-  { id: "suspend", label: "Suspend Fleet", icon: Ban },
-  { id: "delete", label: "Delete Fleet", icon: Trash2, danger: true },
 ];
 
 // ---- Details page -----------------------------------------------------------
@@ -68,15 +75,6 @@ export const PERFORMANCE_METRICS = [
 
 // ---- Review page --------------------------------------------------------------
 
-// All items must be ticked before "Approve" is enabled.
-// Unticked items pre-fill the "Request Clarification" message.
-export const REVIEW_CHECKLIST = [
-  { id: "certificateLegible", label: "Certificate is legible" },
-  { id: "registrationMatches", label: "Registration number matches" },
-  { id: "addressProvided", label: "Business address provided" },
-  { id: "logoAcceptable", label: "Logo is acceptable" },
-];
-
 // Order here is the button order on the page
 export const REVIEW_DECISIONS = [
   {
@@ -86,10 +84,8 @@ export const REVIEW_DECISIONS = [
     buttonClass: "bg-green-500 text-white hover:bg-green-600 disabled:bg-green-200",
     confirmClass: "bg-green-500 text-white hover:bg-green-600",
     title: "Approve this fleet?",
-    description: "The fleet owner will be notified and can start operating on Zummey.",
+    description: "Confirm approval of this fleet application.",
     requiresNote: false,
-    requiresChecklist: true,
-    notePlaceholder: "Optional note to the fleet owner",
     successMessage: "Fleet approved",
   },
   {
@@ -103,18 +99,6 @@ export const REVIEW_DECISIONS = [
     requiresNote: true,
     notePlaceholder: "Reason for rejection",
     successMessage: "Fleet rejected",
-  },
-  {
-    id: "clarify",
-    label: "Request Clarification",
-    icon: MessageCircleQuestion,
-    buttonClass: "bg-blue-500 text-white hover:bg-blue-600",
-    confirmClass: "bg-blue-500 text-white hover:bg-blue-600",
-    title: "Request clarification",
-    description: "The fleet owner will be asked to update their documents.",
-    requiresNote: true,
-    notePlaceholder: "What does the fleet owner need to fix or clarify?",
-    successMessage: "Clarification requested",
   },
 ];
 
