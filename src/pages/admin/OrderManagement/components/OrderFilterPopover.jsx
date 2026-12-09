@@ -7,7 +7,8 @@ const OrderFilterPopover = ({
   selectedStatus,
   onSelectStatus,
   onReset,
-  resultsCount = 10,
+  resultsCount = 0,
+  isCounting = false,
   onApply,
 }) => {
   if (!isOpen) return null;
@@ -67,7 +68,11 @@ const OrderFilterPopover = ({
             }}
             className="w-full py-2.5 bg-[#0B1736] hover:bg-[#162046] text-white rounded-xl font-semibold text-xs transition-colors shadow-sm"
           >
-            Show {resultsCount} Results
+            {isCounting
+              ? "Counting..."
+              : resultsCount != null
+                ? `Show ${resultsCount.toLocaleString()} Result${resultsCount === 1 ? "" : "s"}`
+                : "Apply Filter"}
           </button>
         </div>
       </div>

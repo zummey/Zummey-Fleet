@@ -5,7 +5,9 @@ import {
   CircleX,
 } from "lucide-react";
 
-export const ORDERS_PAGE_SIZE = 7;
+export const ORDERS_PAGE_SIZE = 10;
+
+export const ORDER_QUERY_PARAMS = { page: "page", search: "q" };
 
 export const ORDER_STATUS_CONFIG = {
   in_transit: {
@@ -48,14 +50,14 @@ export const ORDER_STATUS_CONFIG = {
 export const normalizeOrderStatus = (status) => {
   if (!status) return "pending";
   const s = String(status).toLowerCase().replace(/[\s-]/g, "_");
-  if (s.includes("transit")) return "in_transit";
-  if (s.includes("pend")) return "pending";
-  if (s.includes("deliver")) return "delivered";
-  if (s.includes("assign")) return "assigned";
-  if (s.includes("fail")) return "failed";
   if (s.includes("cancel")) return "cancelled";
+  if (s.includes("fail")) return "failed";
+  if (s.includes("deliver") || s.includes("complet")) return "delivered";
+  if (s.includes("transit")) return "in_transit";
   if (s.includes("pick")) return "picked_up";
-  return ORDER_STATUS_CONFIG[s] ? s : "in_transit";
+  if (s.includes("assign") || s.includes("accept")) return "assigned";
+  if (s.includes("pend")) return "pending";
+  return ORDER_STATUS_CONFIG[s] ? s : "pending";
 };
 
 export const ORDER_FILTER_OPTIONS = [
@@ -67,6 +69,15 @@ export const ORDER_FILTER_OPTIONS = [
   { id: "delivered", label: "Delivered" },
   { id: "failed", label: "Failed" },
   { id: "cancelled", label: "Cancelled" },
+];
+
+export const ORDER_FILTER_GROUPS = [
+  {
+    id: "status",
+    param: "status",
+    label: "Status",
+    options: ORDER_FILTER_OPTIONS.map(({ id, label }) => ({ value: id, label })),
+  },
 ];
 
 export const NEARBY_RIDERS = [

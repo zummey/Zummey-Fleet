@@ -27,6 +27,7 @@ import {
   getDispatchOrder,
   getDispatchSuggestions,
   searchDispatchCandidates,
+  getAdminDeliveries,
 } from "./admin.service";
 
 export const useAdminDashboardStats = (tab) => {
@@ -332,5 +333,67 @@ export const useDispatchCandidates = (orderId, { kind, search }, { enabled = tru
     placeholderData: keepPreviousData,
     staleTime: 30 * 1000,
     retry: 1,
+  });
+};
+
+// ---- Order management (deliveries) ------------------------------------------
+
+export const useAdminDeliveries = ({
+  page,
+  pageSize,
+  search,
+  status,
+  clientType,
+  createdFrom,
+  createdTo,
+}) => {
+  return useQuery({
+    queryKey: [
+      "admin",
+      "deliveries",
+      "list",
+      { page, pageSize, search, status, clientType, createdFrom, createdTo },
+    ],
+    queryFn: () =>
+      getAdminDeliveries({
+        page,
+        pageSize,
+        search,
+        status,
+        clientType,
+        createdFrom,
+        createdTo,
+      }),
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
+    retry: 2,
+  });
+};
+
+export const useAdminDeliveryCount = (
+  { search, status, clientType, createdFrom, createdTo },
+  { enabled = true } = {}
+) => {
+  return useQuery({
+    queryKey: [
+      "admin",
+      "deliveries",
+      "count",
+      { search, status, clientType, createdFrom, createdTo },
+    ],
+    queryFn: () =>
+      getAdminDeliveries({
+        page: 1,
+        pageSize: 1,
+        search,
+        status,
+        clientType,
+        createdFrom,
+        createdTo,
+      }),
+    select: (data) => data.count,
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 60 * 1000,
   });
 };
