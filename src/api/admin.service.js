@@ -11,6 +11,7 @@ import {
   suspendAdminCustomer,
   suspendAdminRider,
 } from "./adminUsers.service";
+import { listAdminDeliveries } from "./adminDeliveries.service";
 
 import api from "./axios";
 
@@ -857,3 +858,304 @@ export const assignOrder = ({ orderId, kind, candidateId, mode = "suggested", re
     MOCK_UNASSIGNED = MOCK_UNASSIGNED.filter((o) => o.id !== orderId);
     return delay({ orderId, kind, assignee: candidate, mode, reason, note, assignedAt: new Date().toISOString() }, 700);
   });
+
+// ---------------------------------------------------------------------------
+// Order management: deliveries (admin)
+// ---------------------------------------------------------------------------
+
+const normalizeDeliveryStatus = (fulfilmentStatus, progress) => {
+  const raw = String(progress || fulfilmentStatus || "pending")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const fulfilment = String(fulfilmentStatus || "")
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+  if (fulfilment.includes("cancel") || raw.includes("cancel")) return "cancelled";
+  if (fulfilment.includes("fail") || raw.includes("fail")) return "failed";
+  if (
+    fulfilment.includes("deliver") ||
+    fulfilment.includes("complet") ||
+    raw.includes("deliver") ||
+    raw.includes("complet")
+  ) {
+    return "delivered";
+  }
+  if (raw.includes("transit")) return "in_transit";
+  if (raw.includes("pick")) return "picked_up";
+  if (raw.includes("assign") || raw.includes("accept")) return "assigned";
+  if (fulfilment.includes("pend") || raw.includes("pend")) return "pending";
+  if (
+    fulfilment.includes("progress") ||
+    fulfilment.includes("ongoing") ||
+    fulfilment.includes("active")
+  ) {
+    return "in_transit";
+  }
+  return raw || "pending";
+};
+
+const formatPaymentType = (paymentType) => {
+  if (!paymentType) return "—";
+  const normalized = String(paymentType).toUpperCase();
+  const labels = {
+    ON_DELIVERY: "On Delivery",
+    CASH_ON_DELIVERY: "On Delivery",
+    CARD: "Card",
+    WALLET: "Wallet",
+    TRANSFER: "Bank Transfer",
+    BANK_TRANSFER: "Bank Transfer",
+  };
+  if (labels[normalized]) return labels[normalized];
+  return String(paymentType)
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const formatDeliveryDateTime = (isoValue) => {
+  if (!isoValue) return null;
+  const d = new Date(isoValue);
+  if (Number.isNaN(d.getTime())) return null;
+  const datePart = d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const timePart = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${datePart} · ${timePart}`;
+};
+
+const buildDefaultDeliveryTimeline = ({ status, placedTime, riderName, fleetName }) => {
+  const stageOrder = ["pending", "assigned", "picked_up", "in_transit", "delivered"];
+  const currentIdx = stageOrder.indexOf(status);
+
+  const stepStatus = (stepIdx) => {
+    if (status === "cancelled" || status === "failed") {
+      return stepIdx === 0 ? "completed" : "pending";
+    }
+    return currentIdx >= stepIdx ? "completed" : "pending";
+  };
+
+  const steps = [
+    {
+      title: "Order placed",
+      description: "Customer placed the delivery request",
+      time: placedTime || "—",
+      status: "completed",
+    },
+    {
+      title: "Rider assigned",
+      description:
+        riderName && riderName !== "Unassigned"
+          ? `${riderName}${fleetName && fleetName !== "—" ? ` (${fleetName})` : ""}`
+          : "Awaiting rider assignment",
+      time: stepStatus(1) === "completed" ? "Assigned" : "Upcoming",
+      status: stepStatus(1),
+    },
+    {
+      title: "Picked up",
+      description:
+        stepStatus(2) === "completed" ? "Package collected from the sender" : "Upcoming",
+      time: stepStatus(2) === "completed" ? "Completed" : "Not yet",
+      status: stepStatus(2),
+    },
+    {
+      title: "In transit",
+      description:
+        stepStatus(3) === "completed" ? "Rider is heading to the recipient" : "Upcoming",
+      time: stepStatus(3) === "completed" ? "In progress" : "Not yet",
+      status: stepStatus(3),
+    },
+  ];
+
+  if (status === "cancelled") {
+    steps.push({
+      title: "Order cancelled",
+      description: "Delivery was cancelled",
+      time: "Cancelled",
+      status: "cancelled",
+    });
+  } else if (status === "failed") {
+    steps.push({
+      title: "Delivery failed",
+      description: "Delivery could not be completed",
+      time: "Failed",
+      status: "failed",
+    });
+  } else {
+    steps.push({
+      title: "Delivered",
+      description:
+        status === "delivered" ? "Package delivered to recipient" : "Upcoming",
+      time: status === "delivered" ? "Completed" : "Not yet",
+      status: stepStatus(4),
+    });
+  }
+
+  return steps;
+};
+
+export const normalizeAdminDelivery = (delivery) => {
+  const id = String(delivery.delivery_id ?? delivery.id ?? "");
+  const status = normalizeDeliveryStatus(
+    delivery.fulfilment_status ?? delivery.status,
+    delivery.progress
+  );
+
+  const customerObj =
+    typeof delivery.customer === "object" && delivery.customer !== null
+      ? delivery.customer
+      : null;
+  const customerName =
+    customerObj?.name ||
+    customerObj?.full_name ||
+    (typeof delivery.customer === "string" ? delivery.customer : null) ||
+    "Unnamed customer";
+
+  const hasRider = Boolean(delivery.rider);
+  const riderObj =
+    hasRider && typeof delivery.rider === "object" ? delivery.rider : null;
+  const riderName = hasRider
+    ? riderObj
+      ? riderObj.name ||
+        [riderObj.first_name, riderObj.last_name].filter(Boolean).join(" ") ||
+        "Assigned Rider"
+      : String(delivery.rider)
+    : "Unassigned";
+
+  const fleetName = hasRider
+    ? riderObj?.fleet?.name ||
+      riderObj?.fleet?.business_name ||
+      (typeof riderObj?.fleet === "string" ? riderObj.fleet : null) ||
+      riderObj?.fleet_name ||
+      "Independent"
+    : "—";
+
+  const riderId = riderObj?.rider_id ?? riderObj?.id ?? null;
+  const riderInitials =
+    riderName !== "Unassigned"
+      ? riderName
+          .split(" ")
+          .filter(Boolean)
+          .map((part) => part[0])
+          .slice(0, 2)
+          .join("")
+          .toUpperCase() || "RD"
+      : null;
+
+  const formattedTime = formatDeliveryDateTime(delivery.created_at);
+
+  return {
+    id,
+    orderId: id,
+    deliveryId: id,
+    trackingCode: delivery.tracking_code ?? null,
+    requestId: delivery.request_id ?? null,
+    clientType: delivery.client_type ?? null,
+    fulfilmentStatus: delivery.fulfilment_status ?? null,
+    progress: delivery.progress ?? null,
+    status,
+    customer: customerName,
+    customerDetails: customerObj,
+    rider: riderName,
+    fleet: fleetName,
+    amount: delivery.total_fee ?? delivery.amount ?? 0,
+    paymentType: delivery.payment_type ?? null,
+    paymentMethod: formatPaymentType(delivery.payment_type),
+    paymentConfirmed: Boolean(delivery.payment_confirmed),
+    packageType: delivery.package_name || "—",
+    distance:
+      delivery.distance_km != null
+        ? `${delivery.distance_km} km`
+        : delivery.distance || "—",
+    pickupAddress: delivery.pickup_address || "—",
+    dropoffAddress: delivery.dropoff_address || "—",
+    createdAt: delivery.created_at ?? null,
+    placedAt: formattedTime ? `Placed ${formattedTime}` : "—",
+    sender: {
+      name: customerName,
+      phone: customerObj?.phone_number || delivery.sender_phone || "—",
+      email: customerObj?.email || "—",
+      pickupAddress: delivery.pickup_address || "—",
+    },
+    recipient: {
+      name: delivery.receiver_name || "—",
+      phone: delivery.receiver_phone || delivery.recipient_phone || "—",
+      dropoffAddress: delivery.dropoff_address || "—",
+      deliveryNote: delivery.delivery_note || delivery.instructions || "—",
+    },
+    riderDetails: hasRider
+      ? {
+          id: riderId != null ? String(riderId) : null,
+          name: riderName,
+          code: riderObj?.code || (riderId != null ? `ZRD-${riderId}` : "—"),
+          fleet: fleetName,
+          phone: riderObj?.phone_number || riderObj?.phone || "—",
+          rating: riderObj?.rating ?? "—",
+          initials: riderInitials,
+        }
+      : null,
+    timeline: buildDefaultDeliveryTimeline({
+      status,
+      placedTime: formattedTime,
+      riderName,
+      fleetName,
+    }),
+  };
+};
+
+export const getAdminDeliveries = async ({
+  page = 1,
+  pageSize = 10,
+  search,
+  status = "all",
+  clientType,
+  createdFrom,
+  createdTo,
+} = {}) => {
+  const apiStatus = !status || status === "all" ? undefined : status;
+  const loadPage = async ({ page, pageSize }) =>
+    normalizeAdminPage(
+      await listAdminDeliveries({
+        status: apiStatus,
+        clientType,
+        createdFrom,
+        createdTo,
+        page,
+        pageSize,
+      }),
+      normalizeAdminDelivery,
+      pageSize
+    );
+
+  const term = search?.trim();
+  if (!term) return loadPage({ page, pageSize });
+
+  // The deliveries endpoint has no documented search parameter; match across pages before paginating.
+  const deliveries = await exportAdminPages(loadPage, { pageSize: 20 });
+  const matches = deliveries.filter((delivery) =>
+    matchesSearch(
+      delivery,
+      [
+        "id",
+        "orderId",
+        "trackingCode",
+        "customer",
+        "rider",
+        "fleet",
+        "packageType",
+        "pickupAddress",
+        "dropoffAddress",
+      ],
+      term
+    )
+  );
+  return {
+    ...paginate(deliveries, matches, page, pageSize),
+    hasNextPage: page * pageSize < matches.length,
+  };
+};
+
+export const exportAdminDeliveries = (filters) =>
+  exportAdminPages(getAdminDeliveries, filters);

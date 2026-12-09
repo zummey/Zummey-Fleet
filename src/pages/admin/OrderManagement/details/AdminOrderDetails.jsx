@@ -1,6 +1,7 @@
 import { useAdminAbility } from "../../../../auth/useAdminAbility";
 import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ChevronLeft,
   RefreshCw,
@@ -22,6 +23,8 @@ import CancelOrderModal from "../modals/CancelOrderModal";
 const AdminOrderDetails = () => {
   const canEdit = useAdminAbility().can("edit", "orders");
   const { orderId } = useParams();
+  const location = useLocation();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const [activeModal, setActiveModal] = useState(null); // "reassign" | "escalate" | "cancel"
@@ -31,10 +34,38 @@ const AdminOrderDetails = () => {
   const { data: ongoingData } = useOngoingOrders();
 
   useEffect(() => {
-    // 1. Look in INITIAL_ADMIN_ORDERS first
-    let found = INITIAL_ADMIN_ORDERS.find(
-      (o) => o.id === orderId || o.orderId === orderId
-    );
+    // 1. Prefer live delivery passed via route state or cached in admin deliveries list
+    const routeOrder = location.state?.order;
+    let found =
+      routeOrder &&
+      (String(routeOrder.id) === String(orderId) ||
+        String(routeOrder.orderId) === String(orderId))
+        ? routeOrder
+        : null;
+
+    if (!found) {
+      const cachedLists = queryClient.getQueriesData({
+        queryKey: ["admin", "deliveries", "list"],
+      });
+      for (const [, listData] of cachedLists) {
+        const match = listData?.results?.find(
+          (o) =>
+            String(o.id) === String(orderId) ||
+            String(o.orderId) === String(orderId)
+        );
+        if (match) {
+          found = match;
+          break;
+        }
+      }
+    }
+
+    // 2. Fallback to INITIAL_ADMIN_ORDERS
+    if (!found) {
+      found = INITIAL_ADMIN_ORDERS.find(
+        (o) => o.id === orderId || o.orderId === orderId
+      );
+    }
 
     // 2. Fallback to ongoing orders from API
     if (!found && ongoingData?.responseDetails?.results) {
@@ -132,7 +163,7 @@ const AdminOrderDetails = () => {
     }
 
     setOrderState(found);
-  }, [orderId, ongoingData]);
+  }, [orderId, location.state, queryClient, ongoingData]);
 
   if (!orderState) {
     return (
@@ -150,7 +181,7 @@ const AdminOrderDetails = () => {
   const isFailed = currentStatus === "failed";
   const isPending = currentStatus === "pending";
 
-  const handleReassignConfirm = ({ rider, note }) => {
+  const handleReassignConfirm = ({ rider }) => {
     if (!canEdit) return;
     setOrderState((prev) => ({
       ...prev,
@@ -178,7 +209,7 @@ const AdminOrderDetails = () => {
     }));
   };
 
-  const handleEscalateConfirm = ({ issue, priority, description }) => {
+  const handleEscalateConfirm = ({ issue, priority }) => {
     if (!canEdit) return;
     setOrderState((prev) => ({
       ...prev,
@@ -265,8 +296,13 @@ const AdminOrderDetails = () => {
           <div>
             <div className="flex items-center gap-3">
               <h2 className="text-xl font-bold text-[#1E2A5E]">
-                {orderState.orderId || "ORD-48201"}
+                {orderState.orderId || orderId}
               </h2>
+              {orderState.trackingCode && (
+                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                  {orderState.trackingCode}
+                </span>
+              )}
               <span
                 className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${statusConfig.badgeClass}`}
               >
@@ -325,7 +361,11 @@ const AdminOrderDetails = () => {
               Amount
             </span>
             <span className="text-sm font-bold text-gray-900">
-              ₦{Number(orderState.amount || 4500).toLocaleString()}
+              ₦
+              {Number(orderState.amount ?? 0).toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2,
+              })}
             </span>
           </div>
 

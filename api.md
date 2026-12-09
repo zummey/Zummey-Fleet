@@ -40,3 +40,27 @@ curl -X POST "$BASE_URL/administrations/v1/riders/7/suspend/" \
 
 curl -X POST "$BASE_URL/administrations/v1/riders/7/reactivate/" \
   -H "Authorization: Bearer $TOKEN"
+
+# ---------------------------------------------------------------------------
+# Order Management (Deliveries)
+# ---------------------------------------------------------------------------
+
+# Get deliveries
+curl -X GET "$BASE_URL/administrations/v1/deliveries/?status=pending&client_type=customer&created_from=2026-11-01&page=1&page_size=20" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Get delivery summary
+curl -X GET "$BASE_URL/administrations/v1/deliveries/status-summary/?created_from=2026-11-01" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Get delivery request details
+curl -X GET "$BASE_URL/administrations/v1/deliveries/DELLHDOP5225/" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Get status for deliveries
+curl -X GET "$BASE_URL/administrations/v1/deliveries/DELLHDOP5225/status/" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Cancel a delivery by admin
+curl -X POST "$BASE_URL/administrations/v1/deliveries/DELLHDOP5225/cancel/" \
+  -H "Authorization: Bearer $TOKEN"
