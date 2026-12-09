@@ -7,21 +7,14 @@ import ErrorBox from "../../components/ErrorBox";
 import DocumentPreview from "./DocumentPreview";
 import VerificationPanel from "./VerificationPanel";
 import ReviewDecisionModal from "./ReviewDecisionModal";
-import { REVIEW_CHECKLIST, REVIEW_DECISIONS, formatDateTime } from "../adminFleet.config";
+import { REVIEW_DECISIONS, formatDateTime } from "../adminFleet.config";
+import { useAdminAbility } from "../../../../auth/useAdminAbility";
 import { useFleetDetails } from "../../../../api/admin.queries";
 import { useSubmitFleetReview } from "../../../../api/admin.mutations";
 
 const BANNER_STYLES = {
   approve: "border-green-200 bg-green-50 text-green-700",
   reject: "border-red-200 bg-red-50 text-red-600",
-  clarify: "border-blue-200 bg-blue-50 text-blue-700",
-};
-
-// Unticked checklist items become the starting point of a clarification request
-const buildClarificationNote = (checklist) => {
-  const missing = REVIEW_CHECKLIST.filter((item) => !checklist[item.id]);
-  if (missing.length === 0) return "";
-  return `Please review the following and resubmit:\n${missing.map((item) => `• ${item.label}`).join("\n")}`;
 };
 
 const FleetReview = () => {
@@ -29,10 +22,8 @@ const FleetReview = () => {
   const fleet = useFleetDetails(fleetId);
   const review = useSubmitFleetReview();
 
-  const [checklist, setChecklist] = useState({});
+  const canEdit = useAdminAbility().can("edit", "fleets");
   const [activeDecision, setActiveDecision] = useState(null);
-
-  const toggleCheck = (id) => setChecklist((prev) => ({ ...prev, [id]: !prev[id] }));
 
   const openDecision = (decision) => {
     review.reset(); // clear any error from a previous attempt
@@ -43,12 +34,14 @@ const FleetReview = () => {
 
   const confirmDecision = (note) => {
     review.mutate(
-      { fleetId, decision: activeDecision.id, note, checklist },
+      { fleetId, decision: activeDecision.id, note },
       { onSuccess: closeDecision }
     );
   };
 
-  const lastReview = fleet.data?.lastReview;
+  const completedReview = review.isSuccess ? review.variables : null;
+  const lastReview = fleet.data?.lastReview ?? completedReview;
+  const canReview = canEdit && fleet.data?.approvalStatus === "pending" && !completedReview;
   const lastDecision = REVIEW_DECISIONS.find((d) => d.id === lastReview?.decision);
 
   return (
@@ -67,12 +60,7 @@ const FleetReview = () => {
         <ErrorBox title="Error loading fleet" error={fleet.error} onRetry={fleet.refetch} isRetrying={fleet.isFetching} />
       ) : (
         <>
-          <FleetProfileCard
-            fleet={fleet.data}
-            onToggleSuspend={() => {
-              // TODO: suspend/reactivate mutation once the backend endpoint exists
-            }}
-          />
+          <FleetProfileCard fleet={fleet.data} />
 
           {lastDecision && (
             <div
@@ -84,7 +72,7 @@ const FleetReview = () => {
                 {lastReview.note && <p className="mt-1 whitespace-pre-line opacity-90">{lastReview.note}</p>}
               </div>
               <div className="flex items-center gap-4 text-xs opacity-80">
-                <span>{formatDateTime(lastReview.reviewedAt)}</span>
+                {lastReview.reviewedAt && <span>{formatDateTime(lastReview.reviewedAt)}</span>}
                 <Link to={`/fleet-management/${fleetId}`} className="font-medium underline-offset-2 hover:underline">
                   View fleet details
                 </Link>
@@ -96,8 +84,7 @@ const FleetReview = () => {
             <DocumentPreview document={fleet.data.cac?.document} />
             <VerificationPanel
               fleet={fleet.data}
-              checklist={checklist}
-              onToggleCheck={toggleCheck}
+              canReview={canReview}
               onDecision={openDecision}
               disabled={review.isPending}
             />
@@ -109,7 +96,6 @@ const FleetReview = () => {
         <ReviewDecisionModal
           key={activeDecision.id}
           decision={activeDecision}
-          initialNote={activeDecision.id === "clarify" ? buildClarificationNote(checklist) : ""}
           isSubmitting={review.isPending}
           error={review.error}
           onConfirm={confirmDecision}

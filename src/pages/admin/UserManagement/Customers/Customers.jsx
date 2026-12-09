@@ -2,8 +2,7 @@ import { useAdminAbility } from "../../../../auth/useAdminAbility";
 import React, { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Users } from "lucide-react";
-import AdminStatCard from "../../Dashboard/AdminStatCard";
-import AdminStatsSkeleton from "../../Dashboard/AdminStatsSkeleton";
+import AdminStats from "../../Dashboard/AdminStats";
 import { getTabById } from "../../Dashboard/adminDashboard.config";
 import StatusBadge from "../../components/StatusBadge";
 import RowActionsMenu from "../../components/RowActionsMenu";
@@ -26,7 +25,7 @@ import {
 } from "./customers.config";
 import { getCustomerRowActions } from "./details/customerDetails.config";
 import { useCustomerActions } from "./useCustomerActions";
-import { useAdminDashboardStats, useCustomerCount, useCustomers } from "../../../../api/admin.queries";
+import { useCustomerCount, useCustomers } from "../../../../api/admin.queries";
 import { exportCustomers } from "../../../../api/admin.service";
 
 const summaryTab = getTabById(CUSTOMERS_SUMMARY_TAB_ID);
@@ -37,7 +36,6 @@ const Customers = () => {
   const { page, search, filters } = table;
   const query = { search, ...toCustomerQuery(filters) };
 
-  const stats = useAdminDashboardStats();
   const { handleAction, dialog } = useCustomerActions();
   const customers = useCustomers({ page, pageSize: CUSTOMERS_PAGE_SIZE, ...query });
 
@@ -76,15 +74,7 @@ const Customers = () => {
       <h3 className="text-xl font-semibold text-[#343C6A]">Customers Management</h3>
 
       {/* Summary cards (shared with the admin dashboard "Customers" tab) */}
-      {stats.isLoading ? (
-        <AdminStatsSkeleton count={summaryTab.cards.length} gridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
-      ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {summaryTab.cards.map((card) => (
-            <AdminStatCard key={card.key} card={card} stat={stats.data?.[CUSTOMERS_SUMMARY_TAB_ID]?.[card.key]} />
-          ))}
-        </div>
-      )}
+      <AdminStats tab={summaryTab} />
 
       <section className="rounded-2xl bg-white p-5 sm:p-6">
         <TableToolbar

@@ -3,8 +3,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { Bike, Star } from "lucide-react";
-import AdminStatCard from "../../Dashboard/AdminStatCard";
-import AdminStatsSkeleton from "../../Dashboard/AdminStatsSkeleton";
+import AdminStats from "../../Dashboard/AdminStats";
 import { getTabById } from "../../Dashboard/adminDashboard.config";
 import StatusBadge from "../../components/StatusBadge";
 import RowActionsMenu from "../../components/RowActionsMenu";
@@ -25,7 +24,7 @@ import {
   RIDER_ROW_ACTIONS,
   toRiderQuery,
 } from "./riders.config";
-import { useAdminDashboardStats, useAdminRiderCount, useAdminRiders } from "../../../../api/admin.queries";
+import { useAdminRiderCount, useAdminRiders } from "../../../../api/admin.queries";
 import { exportAdminRiders } from "../../../../api/admin.service";
 
 const summaryTab = getTabById(RIDERS_SUMMARY_TAB_ID);
@@ -71,7 +70,6 @@ const AdminRiders = ({ onAction }) => {
   const { page, search, filters } = table;
   const query = { search, ...toRiderQuery(filters) };
 
-  const stats = useAdminDashboardStats();
   const riders = useAdminRiders({ page, pageSize: RIDERS_PAGE_SIZE, ...query });
 
   // Live count for the filter panel's unapplied selection
@@ -130,15 +128,7 @@ const AdminRiders = ({ onAction }) => {
       <h3 className="text-xl font-semibold text-[#343C6A]">Riders Management</h3>
 
       {/* Summary cards (shared with the admin dashboard "Riders" tab) */}
-      {stats.isLoading ? (
-        <AdminStatsSkeleton count={summaryTab.cards.length} gridClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
-      ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {summaryTab.cards.map((card) => (
-            <AdminStatCard key={card.key} card={card} stat={stats.data?.[RIDERS_SUMMARY_TAB_ID]?.[card.key]} />
-          ))}
-        </div>
-      )}
+      <AdminStats tab={summaryTab} />
 
       <section className="rounded-2xl bg-white p-5 sm:p-6">
         <TableToolbar

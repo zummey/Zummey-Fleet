@@ -2,10 +2,6 @@ import { useAdminAbility } from "../../../auth/useAdminAbility";
 import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Timer,
-  Repeat,
-  CircleCheck,
-  CircleX,
   Search,
   Filter,
   ChevronLeft,
@@ -22,7 +18,8 @@ import {
   ORDERS_PAGE_SIZE,
   normalizeOrderStatus,
 } from "./adminOrders.config";
-import { useAdminDashboardStats } from "../../../api/admin.queries";
+import AdminStats from "../Dashboard/AdminStats";
+import { getTabById } from "../Dashboard/adminDashboard.config";
 import { useOngoingOrders } from "../../../api/dashboard.queries";
 import OrderFilterPopover from "./components/OrderFilterPopover";
 import ReassignRiderModal from "./modals/ReassignRiderModal";
@@ -34,7 +31,6 @@ const AdminOrderManagement = () => {
   const navigate = useNavigate();
 
   // Queries
-  const { data: statsData, isLoading: isStatsLoading } = useAdminDashboardStats();
   const { data: ongoingData, isLoading: isOrdersLoading } = useOngoingOrders();
 
   // Local state for orders (initialized with mock and augmented by live API)
@@ -107,21 +103,6 @@ const AdminOrderManagement = () => {
       });
     }
   }, [ongoingData]);
-
-  // Derived stats from API statsData or orders
-  const stats = useMemo(() => {
-    const apiOrdersStats = statsData?.orders;
-    return {
-      pending: apiOrdersStats?.pendingOrders?.value ?? 2,
-      pendingCaption: apiOrdersStats?.pendingOrders?.caption ?? "Awaiting dispatch",
-      active: apiOrdersStats?.activeOrders?.value ?? 8,
-      activeCaption: apiOrdersStats?.activeOrders?.caption ?? "+8.6% vs yesterday",
-      completed: apiOrdersStats?.completedOrders?.value ?? 5,
-      completedCaption: apiOrdersStats?.completedOrders?.caption ?? "+6.1% this month",
-      failed: apiOrdersStats?.failedOrders?.value ?? 2,
-      failedCaption: apiOrdersStats?.failedOrders?.caption ?? "12% vs last week",
-    };
-  }, [statsData]);
 
   // Filtered orders
   const filteredOrders = useMemo(() => {
@@ -231,88 +212,7 @@ const AdminOrderManagement = () => {
         <h1 className="text-xl font-bold text-[#1E2A5E]">Order Management</h1>
       </div>
 
-      {/* 4 Stat Cards in a row (Screen 1) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {/* Pending Orders */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">
-              Pending Orders
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-[#FFF6EE] flex items-center justify-center text-[#E06516]">
-              <Timer size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <span className="text-2xl font-bold text-gray-900">
-              {stats.pending}
-            </span>
-            <p className="text-[11px] text-gray-400 mt-1 font-normal">
-              {stats.pendingCaption}
-            </p>
-          </div>
-        </div>
-
-        {/* Active Orders */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">
-              Active Orders
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-[#EEF4FF] flex items-center justify-center text-[#2563EB]">
-              <Repeat size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <span className="text-2xl font-bold text-gray-900">
-              {stats.active}
-            </span>
-            <p className="text-[11px] text-emerald-600 mt-1 font-medium">
-              {stats.activeCaption}
-            </p>
-          </div>
-        </div>
-
-        {/* Completed Orders */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">
-              Completed Orders
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-[#EDFDF5] flex items-center justify-center text-[#16A34A]">
-              <CircleCheck size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <span className="text-2xl font-bold text-gray-900">
-              {stats.completed}
-            </span>
-            <p className="text-[11px] text-emerald-600 mt-1 font-medium">
-              {stats.completedCaption}
-            </p>
-          </div>
-        </div>
-
-        {/* Failed Orders */}
-        <div className="bg-white rounded-2xl border border-gray-100 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-500">
-              Failed Orders
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-[#FEF2F2] flex items-center justify-center text-[#DC2626]">
-              <CircleX size={18} />
-            </div>
-          </div>
-          <div className="mt-4">
-            <span className="text-2xl font-bold text-gray-900">
-              {stats.failed}
-            </span>
-            <p className="text-[11px] text-rose-500 mt-1 font-medium">
-              {stats.failedCaption}
-            </p>
-          </div>
-        </div>
-      </div>
+      <AdminStats tab={getTabById("orders")} />
 
       {/* Main Table Card (Screen 1 & Screen 2) */}
       <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">

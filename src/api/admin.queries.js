@@ -4,7 +4,6 @@ import {
   getFleetOwners,
   getFleetDetails,
   getFleetRiders,
-  getFleetVehicles,
   getFleetPerformance,
   getCustomers,
   getCustomerDetails,
@@ -30,54 +29,42 @@ import {
   searchDispatchCandidates,
 } from "./admin.service";
 
-export const useAdminDashboardStats = ({ enabled = true } = {}) => {
+export const useAdminDashboardStats = (tab) => {
   return useQuery({
-    queryKey: ["admin", "dashboard", "stats"],
-    queryFn: getAdminDashboardStats,
-    enabled,
+    queryKey: ["admin", "dashboard", "stats", tab],
+    queryFn: ({ signal }) => getAdminDashboardStats(tab, { signal }),
+    enabled: Boolean(tab),
     staleTime: 1000 * 60 * 5, // Data stays fresh for 5 minutes
     refetchInterval: 60 * 1000, // Refetch every 1 minute
     retry: 2,
   });
 };
 
-export const useFleetOwners = ({ page, pageSize }) => {
+export const useFleetOwners = ({ page, pageSize, search, approvalStatus }) => {
   return useQuery({
-    queryKey: ["admin", "fleets", { page, pageSize }],
-    queryFn: () => getFleetOwners({ page, pageSize }),
-    placeholderData: keepPreviousData, // keep current page visible while the next loads
+    queryKey: ["admin", "fleets", { page, pageSize, search, approvalStatus }],
+    queryFn: ({ signal }) => getFleetOwners({ page, pageSize, search, approvalStatus, signal }),
     staleTime: 2 * 60 * 1000,
-    retry: 2,
   });
 };
 
-export const useFleetDetails = (fleetId) => {
+export const useFleetDetails = (fleetId, select) => {
   return useQuery({
     queryKey: ["admin", "fleets", fleetId],
-    queryFn: () => getFleetDetails(fleetId),
+    queryFn: ({ signal }) => getFleetDetails(fleetId, { signal }),
     enabled: !!fleetId,
     staleTime: 2 * 60 * 1000,
     retry: 1,
+    select,
   });
 };
 
-export const useFleetRiders = (fleetId) => {
+export const useFleetRiders = (fleetId, { page, pageSize, search }) => {
   return useQuery({
-    queryKey: ["admin", "fleets", fleetId, "riders"],
-    queryFn: () => getFleetRiders(fleetId),
+    queryKey: ["admin", "fleets", fleetId, "riders", { page, pageSize, search }],
+    queryFn: ({ signal }) => getFleetRiders(fleetId, { page, pageSize, search, signal }),
     enabled: !!fleetId,
     staleTime: 2 * 60 * 1000,
-    retry: 2,
-  });
-};
-
-export const useFleetVehicles = (fleetId) => {
-  return useQuery({
-    queryKey: ["admin", "fleets", fleetId, "vehicles"],
-    queryFn: () => getFleetVehicles(fleetId),
-    enabled: !!fleetId,
-    staleTime: 2 * 60 * 1000,
-    retry: 2,
   });
 };
 

@@ -1,18 +1,20 @@
 import React from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import AdminStatCard from "../Dashboard/AdminStatCard";
 import AdminStatsSkeleton from "../Dashboard/AdminStatsSkeleton";
 import { getTabById } from "../Dashboard/adminDashboard.config";
 import StatusBadge from "../components/StatusBadge";
 import RowActionsMenu from "../components/RowActionsMenu";
 import Pagination from "../components/Pagination";
+import { useTableParams } from "../components/useTableParams";
+import { useAdminAbility } from "../../../auth/useAdminAbility";
 import ErrorBox from "../components/ErrorBox";
 import {
   FLEET_OWNER_COLUMNS,
   FLEET_PAGE_SIZE,
   FLEET_ROW_ACTIONS,
   FLEET_SUMMARY_TAB_ID,
-  PAGE_QUERY_PARAM,
+  FLEET_FILTERS,
 } from "./adminFleet.config";
 import { useAdminDashboardStats, useFleetOwners } from "../../../api/admin.queries";
 import CompanyLogo from "../../../assets/avatar.png";
@@ -21,35 +23,15 @@ const summaryTab = getTabById(FLEET_SUMMARY_TAB_ID);
 
 const AdminFleetManagement = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const page = Math.max(1, Number(searchParams.get(PAGE_QUERY_PARAM)) || 1);
-
-  const stats = useAdminDashboardStats();
-  const fleets = useFleetOwners({ page, pageSize: FLEET_PAGE_SIZE });
-
-  const setPage = (next) => {
-    setSearchParams((prev) => {
-      const params = new URLSearchParams(prev);
-      params.set(PAGE_QUERY_PARAM, String(next));
-      return params;
-    });
-  };
+  const canReview = useAdminAbility().can("edit", "fleets");
+  const table = useTableParams({ filterGroups: FLEET_FILTERS });
+  const { page, search, filters } = table;
+  const stats = useAdminDashboardStats(FLEET_SUMMARY_TAB_ID);
+  const fleets = useFleetOwners({ page, search, pageSize: FLEET_PAGE_SIZE, approvalStatus: filters.approvalStatus });
 
   const handleAction = (actionId, fleet) => {
-    switch (actionId) {
-      case "view":
-        navigate(`/fleet-management/${fleet.id}`);
-        break;
-      case "review":
-        navigate(`/fleet-management/${fleet.id}/review`);
-        break;
-      case "suspend":
-      case "delete":
-        // TODO: wire to admin mutations once the backend endpoints exist
-        break;
-      default:
-        break;
-    }
+    const path = `/fleet-management/${fleet.id}`;
+    navigate(actionId === "review" ? `${path}/review` : path);
   };
 
   const rows = fleets.data?.results ?? [];
@@ -65,14 +47,34 @@ const AdminFleetManagement = () => {
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {summaryTab.cards.map((card) => (
-            <AdminStatCard key={card.key} card={card} stat={stats.data?.[FLEET_SUMMARY_TAB_ID]?.[card.key]} />
+            <AdminStatCard key={card.key} card={card} stat={stats.data?.[card.key]} />
           ))}
         </div>
       )}
 
       {/* Fleet owners table */}
       <section className="rounded-2xl bg-white p-5 sm:p-6">
-        <h4 className="mb-4 text-base font-semibold text-[#343C6A]">Fleet Owners</h4>
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <h4 className="mr-auto text-base font-semibold text-[#343C6A]">Fleet Owners</h4>
+          <input
+            type="search"
+            aria-label="Search fleets"
+            placeholder="Search fleets"
+            value={table.searchInput}
+            onChange={(event) => table.setSearchInput(event.target.value)}
+            className="rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          />
+          <select
+            aria-label="Approval status"
+            value={filters.approvalStatus}
+            onChange={(event) => table.applyFilters({ approvalStatus: event.target.value })}
+            className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+          >
+            {FLEET_FILTERS[0].options.map(({ value, label }) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
 
         {fleets.isError ? (
           <ErrorBox
@@ -115,20 +117,20 @@ const AdminFleetManagement = () => {
                         <tr key={fleet.id} className="text-[#343C6A] hover:bg-gray-50/60">
                           <td className="py-3.5 pr-4">
                             <div className="flex items-center gap-3">
-                              <img src={CompanyLogo} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                              <img src={fleet.logo?.url || CompanyLogo} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
                               <span className="font-semibold whitespace-nowrap">{fleet.companyName}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 pr-4 whitespace-nowrap">{fleet.contactPerson}</td>
+                          <td className="py-3.5 pr-4 whitespace-nowrap">{fleet.contactPerson ?? "—"}</td>
                           <td className="py-3.5 pr-4 tabular-nums">{fleet.ridersCount}</td>
                           <td className="py-3.5 pr-4 tabular-nums">{fleet.vehiclesCount}</td>
                           <td className="py-3.5 pr-4">
-                            <StatusBadge status={fleet.status} />
+                            <StatusBadge status={fleet.approvalStatus} />
                           </td>
                           <td className="py-3.5 text-right">
                             <RowActionsMenu
                               label={`Actions for ${fleet.companyName}`}
-                              actions={FLEET_ROW_ACTIONS}
+                              actions={FLEET_ROW_ACTIONS.filter(({ id }) => id === "view" || (canReview && fleet.approvalStatus === "pending"))}
                               onSelect={(actionId) => handleAction(actionId, fleet)}
                             />
                           </td>
@@ -139,11 +141,11 @@ const AdminFleetManagement = () => {
             </div>
 
             {!fleets.isLoading && rows.length === 0 && (
-              <p className="py-10 text-center text-sm text-gray-400">No fleet owners yet.</p>
+              <p className="py-10 text-center text-sm text-gray-400">{table.isFiltered ? "No fleets match your search or filter." : "No fleet owners yet."}</p>
             )}
 
             <div className="mt-6">
-              <Pagination page={page} totalPages={totalPages} onChange={setPage} disabled={fleets.isFetching} />
+              <Pagination page={page} totalPages={totalPages} onChange={table.setPage} disabled={fleets.isFetching} />
             </div>
           </>
         )}

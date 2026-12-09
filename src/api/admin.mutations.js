@@ -13,7 +13,7 @@ import {
 /**
  * SUBMIT FLEET REVIEW MUTATION
  * Used in: pages/admin/FleetManagement/review/FleetReview.jsx
- * Payload: { fleetId, decision: "approve" | "reject" | "clarify", note?, checklist? }
+ * Payload: { fleetId, decision: "approve" | "reject", note? }
  */
 export const useSubmitFleetReview = () => {
   const queryClient = useQueryClient();
@@ -24,11 +24,7 @@ export const useSubmitFleetReview = () => {
       requireAdminEdit("fleets");
       return submitFleetReview(payload);
     },
-    onSuccess: () => {
-      // Status changes affect the fleet list, the details page and the dashboard counts
-      queryClient.invalidateQueries({ queryKey: ["admin", "fleets"] });
-      queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "fleets"] }),
     onError: (error) => {
       console.error("❌ Failed to submit fleet review:", error.response?.data || error.message);
     },
